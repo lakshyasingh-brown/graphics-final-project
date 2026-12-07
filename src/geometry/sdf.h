@@ -25,12 +25,9 @@ public:
     virtual glm::vec4 normalAt(glm::vec3 p) const;
     virtual float sdf(glm::vec3 v) const = 0;
     virtual ~SDF() = default;
-    void setEfficient(bool e) {this->efficient = e;}
 protected:
     std::optional<Intersection> sphereTrace(const RenderShapeData& shape, const glm::vec4& eye_world, const glm::vec4& d_world) const ;
     std::optional<Intersection> rayMarch(const RenderShapeData& shape, const glm::vec4& eye_world, const glm::vec4& d_world) const ;
-private:
-    bool efficient = false;
 };
 
 

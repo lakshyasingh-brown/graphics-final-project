@@ -106,25 +106,21 @@ std::optional<Intersection> SDF::sphereTrace(const RenderShapeData& shape, const
 
 
     //Find t0 and tMax
-    float t0 = 0;
-    float t1 = INFINITY;
+    float t0 = INFINITY;
+    float t1 = -INFINITY;
     float edge_value = .5f + .0001f;
 
-    if(this->efficient){
-        t0 = INFINITY;
-        t1 = -INFINITY;
-        std::optional<float> t_test;
-        for(int axis = 0; axis < 3; axis++){
-            for (auto val : {-edge_value, edge_value}){
-                t_test = rayInterPlane(position,direction, axis, val);
-                if(t_test.has_value()){
-                    auto intersect = position + t_test.value() * direction;
-                    int alt_axis_1 = (axis+1) % 3;
-                    int alt_axis_2 = (axis+2) % 3;
-                    if (intersect[alt_axis_1] >= -edge_value && intersect[alt_axis_1] <= edge_value && intersect[alt_axis_2] >= -edge_value && intersect[alt_axis_2] <=edge_value) {
-                        t0 = std::min(t0,t_test.value());
-                        t1 = std::max(t1,t_test.value());
-                    }
+    std::optional<float> t_test;
+    for(int axis = 0; axis < 3; axis++){
+        for (auto val : {-edge_value, edge_value}){
+            t_test = rayInterPlane(position,direction, axis, val);
+            if(t_test.has_value()){
+                auto intersect = position + t_test.value() * direction;
+                int alt_axis_1 = (axis+1) % 3;
+                int alt_axis_2 = (axis+2) % 3;
+                if (intersect[alt_axis_1] >= -edge_value && intersect[alt_axis_1] <= edge_value && intersect[alt_axis_2] >= -edge_value && intersect[alt_axis_2] <=edge_value) {
+                    t0 = std::min(t0,t_test.value());
+                    t1 = std::max(t1,t_test.value());
                 }
             }
         }
@@ -145,13 +141,10 @@ std::optional<Intersection> SDF::sphereTrace(const RenderShapeData& shape, const
         t += distance/d_length;
         distance =  sign * this->sdf(position + direction * t);
     }
-    g_totalSteps += steps;
-    g_totalRays += 1;
     if(t>=t1){
         g_misses += 1;
         return std::nullopt;
     }
-    g_hits += 1;
     return Intersection(t,this->normalAt(glm::vec3(position+direction*t)), &shape);
 }
 

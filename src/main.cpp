@@ -34,7 +34,6 @@ int main(int argc, char *argv[])
 
     RayTracer::Config rtConfig{};
     rtConfig.enableSphereTracing    = settings.value("Feature/spheretrace").toBool();
-    rtConfig.efficientSphereTracing    = settings.value("Feature/efficienttrace").toBool();
 
 
     RenderData metaData;

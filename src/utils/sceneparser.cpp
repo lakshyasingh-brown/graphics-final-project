@@ -85,26 +85,16 @@ void populateRenderData(SceneNode& node, RenderData& renderData, glm::mat4 ctm, 
             renderData.shapes.push_back(std::make_unique<Mesh>(Mesh(*prim, ctm)));
             break;
         case PrimitiveType::PRIMITIVE_MANDELBULB:
-            if(sphereTrace){
-                auto sdf = std::make_unique<Mandelbulb>(Mandelbulb(*prim, ctm));
-                sdf.get()->setEfficient(efficient);
-                renderData.shapes.push_back(std::move(sdf));
-            }
-            else {
+            if(sphereTrace)
+                renderData.shapes.push_back(std::make_unique<Mandelbulb>(Mandelbulb(*prim, ctm));
+            else 
                 std::cerr << "Can't render Mandelbulb without Sphere Tracing on" << std::endl;
-            }
             break;
         case PrimitiveType::PRIMITIVE_MENGERSPONGE:
-            if(sphereTrace){
-                auto sdf = std::make_unique<MengerSponge>(MengerSponge(*prim, ctm));
-                sdf.get()->setEfficient(efficient);
-                renderData.shapes.push_back(std::move(sdf));
-            }
-            else {
+            if(sphereTrace)
+                renderData.shapes.push_back(std::make_unique<MengerSponge>(MengerSponge(*prim, ctm));
+            else 
                 std::cerr << "Can't render MengerSponge without Sphere Tracing on" << std::endl;
-            }
-            break;
-
             break;
 
         }

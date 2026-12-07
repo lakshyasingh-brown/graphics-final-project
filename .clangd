@@ -1,0 +1,12 @@
+If:
+  PathMatch: .*\.(cu|cuh)
+CompileFlags:
+  Add:
+    - -xcuda
+    - --cuda-path=C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.3
+    - --cuda-gpu-arch=sm_75
+    - -nocudalib              
+    - -Wno-unknown-cuda-version  
+    - -std=c++17
+    - -IC:/ProgramData/NVIDIA Corporation/OptiX SDK 9.1.0/include
+    - -IC:/Users/laksh/Documents/GitHub/proj6-lakshyasingh-brown/src

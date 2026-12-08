@@ -1,0 +1,489 @@
+{
+  "name": "root",
+  "globalData": {
+    "ambientCoeff": 0.5,
+    "diffuseCoeff": 0.5,
+    "specularCoeff": 0.5,
+    "transparentCoeff": 0
+  },
+  "cameraData": {
+    "position": [
+      0,
+      0.2,
+      0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "heightAngle": 45.0,
+    "focus": [
+      0,
+      -0.1,
+      -1
+    ]
+  },
+  "groups": [
+    {
+      "lights": [
+        {
+          "type": "point",
+          "color": [
+            14,
+            9,
+            4
+          ],
+          "attenuationCoeff": [
+            1,
+            0.15,
+            0.08
+          ]
+        }
+      ],
+      "translate": [
+        -2.2,
+        0.8,
+        -6
+      ]
+    },
+    {
+      "lights": [
+        {
+          "type": "point",
+          "color": [
+            14,
+            9,
+            4
+          ],
+          "attenuationCoeff": [
+            1,
+            0.15,
+            0.08
+          ]
+        }
+      ],
+      "translate": [
+        2.2,
+        0.8,
+        -16
+      ]
+    },
+    {
+      "lights": [
+        {
+          "type": "directional",
+          "color": [
+            2.2,
+            2.6,
+            3.6
+          ],
+          "direction": [
+            0.2,
+            -1,
+            -0.3
+          ]
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cube",
+          "diffuse": [
+            0.35,
+            0.35,
+            0.4
+          ],
+          "specular": [
+            0.1,
+            0.1,
+            0.1
+          ],
+          "shininess": 4,
+          "ambient": [
+            0.05,
+            0.05,
+            0.07
+          ]
+        }
+      ],
+      "translate": [
+        0,
+        -1.6,
+        -20
+      ],
+      "scale": [
+        30,
+        0.2,
+        50
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        -2.2,
+        -0.5,
+        -6
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        2.2,
+        -0.5,
+        -6
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        -2.2,
+        -0.5,
+        -11
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        2.2,
+        -0.5,
+        -11
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        -2.2,
+        -0.5,
+        -16
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        2.2,
+        -0.5,
+        -16
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        -2.2,
+        -0.5,
+        -21
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        2.2,
+        -0.5,
+        -21
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        -2.2,
+        -0.5,
+        -26
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cylinder",
+          "diffuse": [
+            0.6,
+            0.55,
+            0.5
+          ],
+          "specular": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "shininess": 8
+        }
+      ],
+      "translate": [
+        2.2,
+        -0.5,
+        -26
+      ],
+      "scale": [
+        0.25,
+        2.0,
+        0.25
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "sphere",
+          "diffuse": [
+            0.9,
+            0.2,
+            0.15
+          ],
+          "specular": [
+            1,
+            1,
+            1
+          ],
+          "shininess": 25.0
+        }
+      ],
+      "translate": [
+        0,
+        -0.9,
+        -9
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cone",
+          "diffuse": [
+            0.2,
+            0.6,
+            0.9
+          ],
+          "specular": [
+            1,
+            1,
+            1
+          ],
+          "shininess": 25.0
+        }
+      ],
+      "translate": [
+        -0.8,
+        -0.8,
+        -15
+      ],
+      "scale": [
+        1.0,
+        1.4,
+        1.0
+      ]
+    },
+    {
+      "translate": [
+        0,
+        -0.6,
+        -17
+      ],
+      "scale": [
+        14,
+        2.4,
+        34
+      ],
+      "volumes": [
+        {
+          "shape": "cube",
+          "sigmaA": 0.04,
+          "sigmaS": 0.6,
+          "g": 0.3,
+          "step": 0.6,
+          "lightStep": 1.0,
+          "density": {
+            "mode": "remap",
+            "frequency": 0.35,
+            "octaves": 1,
+            "lacunarity": 2,
+            "H": 0.5,
+            "falloffStart": 0.55
+          }
+        }
+      ]
+    }
+  ]
+}

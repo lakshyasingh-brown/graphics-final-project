@@ -1,0 +1,116 @@
+{
+  "name": "root",
+  "globalData": {
+    "ambientCoeff": 0.5,
+    "diffuseCoeff": 0.5,
+    "specularCoeff": 0.5,
+    "transparentCoeff": 0
+  },
+  "cameraData": {
+    "position": [
+      0,
+      0,
+      0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "heightAngle": 45.0,
+    "focus": [
+      0,
+      0,
+      -1
+    ]
+  },
+  "groups": [
+    {
+      "lights": [
+        {
+          "type": "point",
+          "color": [
+            30,
+            4,
+            4
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "translate": [
+        -2.2,
+        0,
+        -4
+      ]
+    },
+    {
+      "lights": [
+        {
+          "type": "point",
+          "color": [
+            4,
+            8,
+            30
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ]
+        }
+      ],
+      "translate": [
+        2.2,
+        0,
+        -4
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "sphere",
+          "diffuse": [
+            1,
+            0,
+            0
+          ],
+          "specular": [
+            1,
+            1,
+            1
+          ],
+          "shininess": 25.0
+        }
+      ],
+      "translate": [
+        1,
+        0,
+        -7
+      ]
+    },
+    {
+      "translate": [
+        0,
+        0,
+        -4
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "volumes": [
+        {
+          "shape": "sphere",
+          "sigmaA": 0.5,
+          "sigmaS": 0.5,
+          "g": 0
+        }
+      ]
+    }
+  ]
+}

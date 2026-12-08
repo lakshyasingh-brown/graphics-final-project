@@ -1,0 +1,109 @@
+{
+  "name": "root",
+  "globalData": {
+    "ambientCoeff": 0.5,
+    "diffuseCoeff": 0.5,
+    "specularCoeff": 0.5,
+    "transparentCoeff": 0
+  },
+  "cameraData": {
+    "position": [
+      0,
+      0,
+      0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "heightAngle": 30.0,
+    "focus": [
+      0,
+      0,
+      -1
+    ]
+  },
+  "groups": [
+    {
+      "lights": [
+        {
+          "type": "directional",
+          "color": [
+            20,
+            20,
+            20
+          ],
+          "direction": [
+            0.315798,
+            -0.719361,
+            -0.618702
+          ]
+        }
+      ]
+    },
+    {
+      "translate": [
+        0,
+        0,
+        -4.2
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "volumes": [
+        {
+          "shape": "sphere",
+          "sigmaA": 0.5,
+          "sigmaS": 4,
+          "g": 0,
+          "step": 0.05,
+          "lightStep": 0.1,
+          "density": {
+            "mode": "fbm",
+            "frequency": 2,
+            "octaves": 5,
+            "lacunarity": 2,
+            "H": 0.4,
+            "falloffStart": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "type": "cube",
+          "diffuse": [
+            0,
+            0,
+            0
+          ],
+          "specular": [
+            0,
+            0,
+            0
+          ],
+          "shininess": 1,
+          "ambient": [
+            0.1,
+            0.14,
+            0.22
+          ]
+        }
+      ],
+      "translate": [
+        0,
+        0,
+        -30
+      ],
+      "scale": [
+        60,
+        40,
+        1
+      ]
+    }
+  ]
+}

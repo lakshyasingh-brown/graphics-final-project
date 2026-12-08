@@ -11,6 +11,7 @@
 #include "lighting.cuh"
 #include "camera.cuh"
 #include "sampling.cuh"
+#include "volume.cuh"
 
 extern "C" __constant__ LaunchParams params;
 
@@ -85,7 +86,7 @@ extern "C" __global__ void __raygen__renderFrame()
         const float3 rayDir = camera::generateRayDir(camera, params.frame.size.x, params.frame.size.y, iy, ix, offset);
 
         // The payload: r,g,b as raw bits
-        unsigned int p0 = 0, p1 = 0, p2 = 0;
+        unsigned int p0 = 0, p1 = 0, p2 = 0, p3 = 0;
 
         optixTrace(params.traversable,
                    camera.position, rayDir,
@@ -95,9 +96,17 @@ extern "C" __global__ void __raygen__renderFrame()
                    RAY_TYPE_RADIANCE,           // SBT offset
                    RAY_TYPE_COUNT,              // SBT stride
                    RAY_TYPE_RADIANCE,           // miss index
-                   p0, p1, p2);
+                   p0, p1, p2, p3);
 
-        sum += make_float3(__uint_as_float(p0), __uint_as_float(p1), __uint_as_float(p2));
+        float3 c = make_float3(__uint_as_float(p0), __uint_as_float(p1), __uint_as_float(p2));
+        if (params.numVolumes > 0)
+        {
+            volume::Rng rng = volume::makeRng(i, params.frame.frameID, s);
+            c = volume::applyVolumes(params.volumes, params.numVolumes,
+                                     camera.position, rayDir, __uint_as_float(p3), c,
+                                     params.lights, params.numLights, rng);
+        }
+        sum += c;
     }
 
     // Box filter: plain average of the samples
@@ -127,6 +136,7 @@ extern "C" __global__ void __intersection__shape()
     const float3 d = optixGetObjectRayDirection();
 
     shapemath::Closest c(optixGetRayTmin());
+
     shapemath::intersectObject(hitShape().type, p, d, c);
 
     if (c.found() && c.t <= optixGetRayTmax())
@@ -193,11 +203,19 @@ extern "C" __global__ void __closesthit__radiance()
         textureColor = make_float3(texel.x, texel.y, texel.z);
     }
 
+    // Random stream for area-light sampling: per pixel, frame and hit point
+    // (the hit point stands in for the supersample index, which closest-hit doesn't know)
+    const uint3 launchIdx = optixGetLaunchIndex();
+    rng::Rng areaRng = rng::makeRng(launchIdx.x + launchIdx.y * params.frame.size.x,
+                                    params.frame.frameID,
+                                    rng::hashFloat3(hitPoint) ^ optixGetRemainingTraceDepth());
+
     // Phong
     float3 color = lighting::phong(hitPoint, normal, vecToCamera,
                     material, params.globalData,
                     params.lights, params.numLights,
-                    occlusion, textureColor);
+                    occlusion, textureColor,
+                    &areaRng, params.areaLightSamples);
 
     // Reflections
     const float3 reflectance = material.cReflective;
@@ -207,7 +225,7 @@ extern "C" __global__ void __closesthit__radiance()
         MAX_TRACE_DEPTH - optixGetRemainingTraceDepth() - 1 < params.maxRecursiveDepth)
     {
         // The payload: r,g,b as raw bits
-        unsigned int p0 = 0, p1 = 0, p2 = 0;
+        unsigned int p0 = 0, p1 = 0, p2 = 0, p3 = 0;
 
         optixTrace(params.traversable,
                    hitPoint, reflect(optixGetWorldRayDirection(), normal),
@@ -217,7 +235,7 @@ extern "C" __global__ void __closesthit__radiance()
                    RAY_TYPE_RADIANCE,           // SBT offset
                    RAY_TYPE_COUNT,              // SBT stride
                    RAY_TYPE_RADIANCE,           // miss index
-                   p0, p1, p2);
+                   p0, p1, p2, p3);
 
         // The colour the reflected ray brought back
         float3 reflect_color = make_float3(__uint_as_float(p0), __uint_as_float(p1), __uint_as_float(p2));
@@ -226,6 +244,7 @@ extern "C" __global__ void __closesthit__radiance()
         color += params.globalData.ks * reflectance * reflect_color;
     }
 
+    optixSetPayload_3(__float_as_uint(optixGetRayTmax()));
     setPayloadColor(color);
 }
 
@@ -236,6 +255,7 @@ extern "C" __global__ void __closesthit__shadow()
 
 extern "C" __global__ void __miss__radiance()
 {
+    optixSetPayload_3(__float_as_uint(1e30f));
     setPayloadColor(make_float3(0.f, 0.f, 0.f));   // background
 }
 

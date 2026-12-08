@@ -46,7 +46,12 @@ public:
 
     // Runs all of the one-time setup (steps 1-7 below)
     OptixRenderer(const std::string& modulePath, const RenderData& scene,
-                  const GeometryOptions& geometry = {});
+                  const GeometryOptions& geometry);
+
+    // Default geometry options. A delegating constructor instead of `= {}` as a default argument:
+    // Clang rejects that while GeometryOptions' member initializers are still incomplete
+    OptixRenderer(const std::string& modulePath, const RenderData& scene)
+        : OptixRenderer(modulePath, scene, GeometryOptions{}) {}
     ~OptixRenderer();
 
     OptixRenderer(const OptixRenderer&) = delete;
@@ -75,6 +80,7 @@ public:
         int  superSamplePattern = SUPERSAMPLE_GRID;   // SuperSamplePattern (LaunchParams.h)
         int  maxRecursiveDepth  = 4;
         bool onlyRenderNormals  = false;
+        int  areaLightSamples   = 0;      // 0 = Sam's full grid every frame, N = N random cells per frame
     } features;
 
 protected:
@@ -157,6 +163,8 @@ protected:
     CUDABuffer shapesBuffer;             // GPUShape array  -> LaunchParams::shapes
     CUDABuffer lightsBuffer;             // GPULight array  -> LaunchParams::lights
 
+    CUDABuffer volumesBuffer;            // GPUVolume array -> LaunchParams::volumes
+
     // Upload texture images and create CUDA texture objects for them
     void createTextures();
 
@@ -187,7 +195,7 @@ protected:
     // Per frame: launch parameters, frame buffers, camera
     // =====================================================================
 
-    // Run a CUDA kernel that turns fbColor (float4) into finalColorBuffer (rgba8, with gamma)
+    // Run a CUDA kernel that turns fbColor (float4) into finalColorBuffer (rgba8)
     void computeFinalPixelColors();
 
     LaunchParams launchParams = {};  // host copy that's uploaded every frame

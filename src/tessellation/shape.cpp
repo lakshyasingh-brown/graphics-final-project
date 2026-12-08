@@ -19,7 +19,7 @@ std::unique_ptr<Shape> Shape::create(PrimitiveType type)
 }
 
 // Append the 6 floats - positions (x,y,z) and normals (x,y,z)
-void Shape::pushVertex(std::vector<float>& data, const glm::vec3& pos, const glm::vec3& normal)
+void Shape:: pushVertex(std::vector<float>& data, const glm::vec3& pos, const glm::vec3& normal)
 {
     data.insert(data.end(), {pos.x, pos.y, pos.z, normal.x, normal.y, normal.z});
 }

@@ -12,6 +12,8 @@ enum ShapeType : int
     SHAPE_CONE,
     SHAPE_CYLINDER,
     SHAPE_SPHERE,
+    SHAPE_MANDELBULB,
+    SHAPE_MENGERSPONGE,
     SHAPE_TYPE_COUNT
 };
 
@@ -21,6 +23,7 @@ enum LightKind : int
     LIGHTKIND_POINT = 0,
     LIGHTKIND_DIRECTIONAL,
     LIGHTKIND_SPOT,
+    LIGHTKIND_AREA,   // rectangle pos + s*uvec + t*vvec, sampled per cell for soft shadows
 };
 
 struct GPUMaterial
@@ -48,6 +51,31 @@ struct GPULight
     float3 dir;        // world space (unused for point)
     float  penumbra;   // radians
     float  angle;      // radians
+
+    // Area lights only: pos is the corner, uvec / vvec the edges (world space),
+    // split into usteps x vsteps cells
+    float3 uvec;
+    float3 vvec;
+    int    usteps;
+    int    vsteps;
+};
+
+// Volume Struct
+struct GPUVolume
+{
+    int    shape_type;       // ShapeType
+    Mat3x4 objectToWorld;    // CTM
+    Mat3x4 worldToObject;    // inverse CTM (density lookup + entry/exit test)
+
+    float sigma_a, sigma_s, g;
+    float target_step_size_, target_light_step_size_;
+
+    int   use_fbm;           // 1 = fBm, 0 = classic remap
+    float procedural_noise_frequency;
+    int   num_octaves;
+    float lunarcity;
+    float H_fractal_increments;
+    float falloff_start;
 };
 
 // SceneGlobalData

@@ -10,6 +10,7 @@ enum class LightType {
     LIGHT_POINT,
     LIGHT_DIRECTIONAL,
     LIGHT_SPOT,
+    LIGHT_AREA,   // rectangle: corner = the group's position, edges uvec / vvec (soft shadows)
 };
 
 // Enum of the types of primitives that might be in the scene
@@ -18,7 +19,9 @@ enum class PrimitiveType {
     PRIMITIVE_CONE,
     PRIMITIVE_CYLINDER,
     PRIMITIVE_SPHERE,
-    PRIMITIVE_MESH
+    PRIMITIVE_MESH,
+    PRIMITIVE_MANDELBULB,
+    PRIMITIVE_MENGERSPONGE
 };
 
 // Enum of the types of transformations that can be applied
@@ -54,6 +57,13 @@ struct SceneLight {
     float angle;    // Only applicable to spot lights, in RADIANS
 
     float width, height; // No longer supported (area lights)
+
+    // Area lights (Sam's, from raytracerchallenge.com/bonus/area-light.html):
+    // the rectangle's edges in object space, split into usteps x vsteps cells
+    glm::vec4 uvec;
+    glm::vec4 vvec;
+    int usteps;
+    int vsteps;
 };
 
 // Struct which contains data for a single light with CTM applied
@@ -71,6 +81,12 @@ struct SceneLightData {
     float angle;    // Only applicable to spot lights, in RADIANS
 
     float width, height; // No longer supported (area lights)
+
+    // Area lights: pos is the rectangle's corner; edges with CTM applied
+    glm::vec4 uvec;
+    glm::vec4 vvec;
+    int usteps;
+    int vsteps;
 };
 
 // Struct which contains data for the camera of a scene
@@ -160,10 +176,56 @@ struct SceneTransformation {
     glm::mat4 matrix;    // Only applicable when transforming by a custom matrix. This is that custom matrix.
 };
 
+// =================================================
+// Volumetrics
+// =================================================
+
+enum class DensityMode
+{
+    FBM,
+    CLASSIC_REMAP,
+};
+struct VolumeDensityData
+{
+    DensityMode mode;
+
+    float frequency;
+    int octaves;
+    float lacunarity;
+    float H;
+
+    float edge_falloff_start;
+};
+
+
+// Struct for scene volumes
+struct SceneVolume
+{
+    PrimitiveType shape = PrimitiveType::PRIMITIVE_SPHERE;
+
+    float sigmaA = 0.5;
+    float sigmaS = 0.5;
+
+    float g = 0;
+
+    float step = 0.2;
+    float lightStep = 0.2;
+    VolumeDensityData density = VolumeDensityData{
+        DensityMode::FBM,
+        3,
+        5,
+        2,
+        0.4,
+        0.8};
+};
+
 // Struct which represents a node in the scene graph/tree, to be parsed by the student's `SceneParser`.
 struct SceneNode {
     std::vector<SceneTransformation*> transformations; // Note the order of transformations described in lab 5
     std::vector<ScenePrimitive*> primitives;
     std::vector<SceneLight*> lights;
     std::vector<SceneNode*> children;
+
+    std::vector<SceneVolume *> volumes;
 };
+

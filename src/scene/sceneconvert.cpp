@@ -1,5 +1,7 @@
 #include "scene/sceneconvert.h"
 
+#include <algorithm>
+
 namespace sceneconvert
 {
     float3 toFloat3(const glm::vec3& v) { return make_float3(v.x, v.y, v.z); }
@@ -23,6 +25,8 @@ namespace sceneconvert
         case PrimitiveType::PRIMITIVE_CONE:     out = SHAPE_CONE;     return true;
         case PrimitiveType::PRIMITIVE_CYLINDER: out = SHAPE_CYLINDER; return true;
         case PrimitiveType::PRIMITIVE_SPHERE:   out = SHAPE_SPHERE;   return true;
+        case PrimitiveType::PRIMITIVE_MANDELBULB: out = SHAPE_MANDELBULB; return true;
+        case PrimitiveType::PRIMITIVE_MENGERSPONGE:   out = SHAPE_MENGERSPONGE;   return true;
         default:                                return false;
         }
     }
@@ -56,6 +60,8 @@ namespace sceneconvert
             g.type = LIGHTKIND_DIRECTIONAL; break;
         case LightType::LIGHT_SPOT:
             g.type = LIGHTKIND_SPOT;        break;
+        case LightType::LIGHT_AREA:
+            g.type = LIGHTKIND_AREA;        break;
         default:
             g.type = LIGHTKIND_POINT;       break;
         }
@@ -65,8 +71,36 @@ namespace sceneconvert
         g.dir      = toFloat3(l.dir);
         g.penumbra = l.penumbra;
         g.angle    = l.angle;
+        g.uvec     = toFloat3(l.uvec);
+        g.vvec     = toFloat3(l.vvec);
+        g.usteps   = l.type == LightType::LIGHT_AREA ? std::max(1, l.usteps) : 1;
+        g.vsteps   = l.type == LightType::LIGHT_AREA ? std::max(1, l.vsteps) : 1;
         return g;
     }
+
+
+    GPUVolume toVolume(const RenderVolumeData& rv)
+    {
+        const SceneVolume& v = rv.volume;
+        GPUVolume g{};
+        toShapeType(v.shape, g.shape_type);
+        g.objectToWorld = toMat3x4(rv.ctm);
+        g.worldToObject = toMat3x4(glm::inverse(rv.ctm));
+        g.sigma_a = v.sigmaA;
+        g.sigma_s = v.sigmaS;
+        g.g       = v.g;
+        g.target_step_size_       = v.step;
+        g.target_light_step_size_ = v.lightStep;
+        g.use_fbm                    = (v.density.mode == DensityMode::FBM);
+        g.procedural_noise_frequency = v.density.frequency;
+        g.num_octaves                = v.density.octaves;
+        g.lunarcity                  = v.density.lacunarity;
+        g.H_fractal_increments       = v.density.H;
+        g.falloff_start              = v.density.edge_falloff_start;
+        return g;
+    }
+
+
 
     GPUGlobalData toGlobalData(const SceneGlobalData& g)
     {

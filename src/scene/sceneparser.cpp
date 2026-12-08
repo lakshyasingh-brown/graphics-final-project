@@ -34,8 +34,15 @@ void SceneParser::DFT(SceneNode* node, glm::mat4 ctm, RenderData& renderData)
         RenderShapeData shape;
         shape.primitive = *prim;
         shape.ctm = ctm;
+
         renderData.shapes.push_back(shape);
     }
+
+    for (auto &volume : node->volumes)
+    {
+        renderData.volumes.push_back(RenderVolumeData{*volume, ctm});
+    }
+
 
     for (SceneLight* light : node->lights)
     {
@@ -50,6 +57,11 @@ void SceneParser::DFT(SceneNode* node, glm::mat4 ctm, RenderData& renderData)
         data.height = light->height;
         data.pos = ctm * glm::vec4(0.f, 0.f, 0.f, 1.f);
         data.dir = ctm * light->dir;
+        // Area lights: edges are directions (w = 0), so the CTM scales/rotates but doesn't move them
+        data.uvec = ctm * light->uvec;
+        data.vvec = ctm * light->vvec;
+        data.usteps = light->usteps;
+        data.vsteps = light->vsteps;
         renderData.lights.push_back(data);
     }
 
@@ -72,6 +84,7 @@ bool SceneParser::parse(std::string filepath, RenderData &renderData) {
     SceneNode* root = fileReader.getRootNode();
     renderData.shapes.clear();
     renderData.lights.clear();
+    renderData.volumes.clear();
 
     DFT(root, glm::mat4(1.0f), renderData);
 

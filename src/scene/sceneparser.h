@@ -10,6 +10,13 @@ struct RenderShapeData {
     glm::mat4 ctm; // the cumulative transformation matrix
 };
 
+// Struct which contains data for a single volume, to be used for rendering
+struct RenderVolumeData
+{
+    SceneVolume volume;
+    glm::mat4 ctm; // the cumulative transformation matrix
+};
+
 // Struct which contains all the data needed to render a scene
 struct RenderData {
     SceneGlobalData globalData;
@@ -17,6 +24,8 @@ struct RenderData {
 
     std::vector<SceneLightData> lights;
     std::vector<RenderShapeData> shapes;
+
+    std::vector<RenderVolumeData> volumes;
 };
 
 class SceneParser {
@@ -28,3 +37,4 @@ public:
     static bool parse(std::string filepath, RenderData &renderData);
     static void DFT(SceneNode* node, glm::mat4 ctm, RenderData& renderData);
 };
+

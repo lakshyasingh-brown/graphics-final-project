@@ -97,6 +97,11 @@ int main(int argc, char *argv[])
         renderer.features.maxRecursiveDepth = settings.value("Settings/maximum-recursive-depth", 4).toInt();
         renderer.features.onlyRenderNormals = settings.value("Settings/only-render-normals").toBool();
 
+        // Area lights (soft shadows): still images default to Sam's full grid every frame;
+        // live mode defaults to 1 random cell per frame and lets accumulation smooth it out
+        renderer.features.areaLightSamples = settings.value("Settings/area-light-samples",
+                                                            parser.isSet(liveOption) ? 1 : 0).toInt();
+
         // Supersampling: one sample per pixel unless Feature/super-sample is on
         if (settings.value("Feature/super-sample").toBool()) {
             renderer.features.samplesPerPixel = settings.value("Settings/samples-per-pixel", 1).toInt();

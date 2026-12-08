@@ -3,6 +3,7 @@
 
 #include "glm/gtc/type_ptr.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -43,9 +44,14 @@ ScenefileReader::~ScenefileReader() {
         {
             delete (m_nodes[node])->primitives[i];
         }
+        for (size_t i = 0; i < (m_nodes[node])->volumes.size(); i++)
+        {
+            delete (m_nodes[node])->volumes[i];
+        }
         (m_nodes[node])->transformations.clear();
         (m_nodes[node])->primitives.clear();
         (m_nodes[node])->children.clear();
+        (m_nodes[node])->volumes.clear();
         delete m_nodes[node];
     }
 
@@ -204,7 +210,8 @@ bool ScenefileReader::parseGlobalData(const QJsonObject &globalData) {
  */
 bool ScenefileReader::parseLightData(const QJsonObject &lightData, SceneNode *node) {
     QStringList requiredFields = {"type", "color"};
-    QStringList optionalFields = {"name", "attenuationCoeff", "direction", "penumbra", "angle"};
+    QStringList optionalFields = {"name", "attenuationCoeff", "direction", "penumbra", "angle",
+                                  "uvec", "vvec", "usteps", "vsteps"};
     QStringList allFields = requiredFields + optionalFields;
     for (auto &field : lightData.keys()) {
         if (!allFields.contains(field)) {
@@ -362,6 +369,36 @@ bool ScenefileReader::parseLightData(const QJsonObject &lightData, SceneNode *no
             return false;
         }
         light->angle = lightData["angle"].toDouble() * M_PI / 180.f;
+    }
+    else if (lightType == "area") {
+        // Sam's area light: a rectangle with one corner at the group's position
+        light->type = LightType::LIGHT_AREA;
+        for (auto &field : QStringList{"uvec", "usteps", "vvec", "vsteps", "attenuationCoeff"}) {
+            if (!lightData.contains(field)) {
+                std::cout << "area light missing field \"" << field.toStdString() << "\"" << std::endl;
+                return false;
+            }
+        }
+        if (!lightData["uvec"].isArray() || !lightData["vvec"].isArray() || !lightData["attenuationCoeff"].isArray()) {
+            std::cout << "area light uvec, vvec and attenuationCoeff must be of type array" << std::endl;
+            return false;
+        }
+        QJsonArray u = lightData["uvec"].toArray();
+        QJsonArray v = lightData["vvec"].toArray();
+        QJsonArray att = lightData["attenuationCoeff"].toArray();
+        if (u.size() != 3 || v.size() != 3 || att.size() != 3) {
+            std::cout << "area light uvec, vvec and attenuationCoeff must be of size 3" << std::endl;
+            return false;
+        }
+        if (!lightData["usteps"].isDouble() || !lightData["vsteps"].isDouble()) {
+            std::cout << "area light usteps and vsteps must be numbers" << std::endl;
+            return false;
+        }
+        light->uvec = glm::vec4(u[0].toDouble(), u[1].toDouble(), u[2].toDouble(), 0.f);
+        light->vvec = glm::vec4(v[0].toDouble(), v[1].toDouble(), v[2].toDouble(), 0.f);
+        light->usteps = std::max(1, lightData["usteps"].toInt());
+        light->vsteps = std::max(1, lightData["vsteps"].toInt());
+        light->function = glm::vec3(att[0].toDouble(), att[1].toDouble(), att[2].toDouble());
     }
     else {
         std::cout << "unknown light type \"" << lightType << "\"" << std::endl;
@@ -539,7 +576,7 @@ bool ScenefileReader::parseTemplateGroups(const QJsonValue &templateGroups) {
 
 bool ScenefileReader::parseTemplateGroupData(const QJsonObject &templateGroup) {
     QStringList requiredFields = {"name"};
-    QStringList optionalFields = {"translate", "rotate", "scale", "matrix", "lights", "primitives", "groups"};
+    QStringList optionalFields = {"translate", "rotate", "scale", "matrix", "lights", "primitives", "groups", "volumes"};
     QStringList allFields = requiredFields + optionalFields;
     for (auto &field : templateGroup.keys()) {
         if (!allFields.contains(field)) {
@@ -574,7 +611,7 @@ bool ScenefileReader::parseTemplateGroupData(const QJsonObject &templateGroup) {
  * NAME OF NODE CANNOT REFERENCE TEMPLATE NODE
  */
 bool ScenefileReader::parseGroupData(const QJsonObject &object, SceneNode *node) {
-    QStringList optionalFields = {"name", "translate", "rotate", "scale", "matrix", "lights", "primitives", "groups"};
+    QStringList optionalFields = {"name", "translate", "rotate", "scale", "matrix", "lights", "primitives", "groups", "volumes"};
     QStringList allFields = optionalFields;
     for (auto &field : object.keys()) {
         if (!allFields.contains(field)) {
@@ -754,6 +791,29 @@ bool ScenefileReader::parseGroupData(const QJsonObject &object, SceneNode *node)
         }
     }
 
+    // parse volumes if any
+    if (object.contains("volumes"))
+    {
+        if (!object["volumes"].isArray())
+        {
+            std::cout << "group volumes must be of type array" << std::endl;
+            return false;
+        }
+        QJsonArray volumesArray = object["volumes"].toArray();
+        for (auto volume : volumesArray)
+        {
+            if (!volume.isObject())
+            {
+                std::cout << "volume must be of type object" << std::endl;
+                return false;
+            }
+            if (!parseVolumeData(volume.toObject(), node))
+            {
+                return false;
+            }
+        }
+    }
+
     return true;
 }
 
@@ -845,6 +905,10 @@ bool ScenefileReader::parsePrimitive(const QJsonObject &prim, SceneNode *node) {
         primitive->type = PrimitiveType::PRIMITIVE_CYLINDER;
     else if (primType == "cone")
         primitive->type = PrimitiveType::PRIMITIVE_CONE;
+    else if (primType == "mandelbulb")
+        primitive->type = PrimitiveType::PRIMITIVE_MANDELBULB;
+    else if (primType == "mengersponge")
+        primitive->type = PrimitiveType::PRIMITIVE_MENGERSPONGE;
     else if (primType == "mesh") {
         primitive->type = PrimitiveType::PRIMITIVE_MESH;
         if (!prim.contains("meshFile")) {
@@ -1020,6 +1084,146 @@ bool ScenefileReader::parsePrimitive(const QJsonObject &prim, SceneNode *node) {
         mat.bumpMap.repeatU = prim.contains("bumpMapU") && prim["bumpMapU"].isDouble() ? prim["bumpMapU"].toDouble() : 1;
         mat.bumpMap.repeatV = prim.contains("bumpMapV") && prim["bumpMapV"].isDouble() ? prim["bumpMapV"].toDouble() : 1;
         mat.bumpMap.isUsed = true;
+    }
+
+    return true;
+}
+
+
+// =======================================
+// Volumetrics
+// =======================================
+
+/**
+ * Parse a volume object into node. All fields optional; missing ones keep
+ * the defaults in SceneVolume (scenedata.h).
+ */
+bool ScenefileReader::parseVolumeData(const QJsonObject &volumeData, SceneNode *node)
+{
+    QStringList optionalFields = {"shape", "sigmaA", "sigmaS", "g", "step", "lightStep", "density"};
+    for (auto &field : volumeData.keys())
+    {
+        if (!optionalFields.contains(field))
+        {
+            std::cout << "unknown field \"" << field.toStdString() << "\" on volume object" << std::endl;
+            return false;
+        }
+    }
+
+    SceneVolume *volume = new SceneVolume(); // starts with scenedata.h defaults
+    node->volumes.push_back(volume);
+
+    // Reads obj[key] into out if present; false if present but not a number.
+    auto readFloat = [](const QJsonObject &obj, const QString &key, float &out) -> bool
+    {
+        if (!obj.contains(key))
+        {
+            return true;
+        }
+        if (!obj[key].isDouble())
+        {
+            std::cout << "volume field \"" << key.toStdString() << "\" must be a number" << std::endl;
+            return false;
+        }
+        out = static_cast<float>(obj[key].toDouble());
+        return true;
+    };
+
+    if (volumeData.contains("shape"))
+    {
+        if (!volumeData["shape"].isString())
+        {
+            std::cout << "volume shape must be of type string" << std::endl;
+            return false;
+        }
+        std::string shape = volumeData["shape"].toString().toStdString();
+        if (shape == "sphere")
+            volume->shape = PrimitiveType::PRIMITIVE_SPHERE;
+        else if (shape == "cube")
+            volume->shape = PrimitiveType::PRIMITIVE_CUBE;
+        else if (shape == "cylinder")
+            volume->shape = PrimitiveType::PRIMITIVE_CYLINDER;
+        else if (shape == "cone")
+            volume->shape = PrimitiveType::PRIMITIVE_CONE;
+        else
+        {
+            std::cout << "unknown volume shape \"" << shape << "\"" << std::endl;
+            return false;
+        }
+    }
+
+    if (!readFloat(volumeData, "sigmaA", volume->sigmaA) ||
+        !readFloat(volumeData, "sigmaS", volume->sigmaS) ||
+        !readFloat(volumeData, "g", volume->g) ||
+        !readFloat(volumeData, "step", volume->step) ||
+        !readFloat(volumeData, "lightStep", volume->lightStep))
+    {
+        return false;
+    }
+
+    if (volumeData.contains("density"))
+    {
+        if (!volumeData["density"].isObject())
+        {
+            std::cout << "volume density must be of type object" << std::endl;
+            return false;
+        }
+        QJsonObject densityData = volumeData["density"].toObject();
+        QStringList densityFields = {"mode", "frequency", "octaves", "lacunarity", "H", "falloffStart"};
+        for (auto &field : densityData.keys())
+        {
+            if (!densityFields.contains(field))
+            {
+                std::cout << "unknown field \"" << field.toStdString() << "\" on volume density" << std::endl;
+                return false;
+            }
+        }
+
+        VolumeDensityData &density = volume->density;
+
+        if (densityData.contains("mode"))
+        {
+            if (!densityData["mode"].isString())
+            {
+                std::cout << "volume density mode must be of type string" << std::endl;
+                return false;
+            }
+            std::string mode = densityData["mode"].toString().toStdString();
+            if (mode == "fbm")
+                density.mode = DensityMode::FBM;
+            else if (mode == "remap")
+                density.mode = DensityMode::CLASSIC_REMAP;
+            else
+            {
+                std::cout << "unknown volume density mode \"" << mode << "\"" << std::endl;
+                return false;
+            }
+        }
+
+        if (densityData.contains("octaves"))
+        {
+            if (!densityData["octaves"].isDouble())
+            {
+                std::cout << "volume density octaves must be a number" << std::endl;
+                return false;
+            }
+            density.octaves = densityData["octaves"].toInt();
+        }
+
+        if (!readFloat(densityData, "frequency", density.frequency) ||
+            !readFloat(densityData, "lacunarity", density.lacunarity) ||
+            !readFloat(densityData, "H", density.H) ||
+            !readFloat(densityData, "falloffStart", density.edge_falloff_start))
+        {
+            return false;
+        }
+    }
+
+    // Guard the marches: a step of 0 would divide by zero.
+    if (volume->step <= 0.f || volume->lightStep <= 0.f)
+    {
+        std::cout << "volume step and lightStep must be > 0" << std::endl;
+        return false;
     }
 
     return true;

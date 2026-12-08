@@ -38,6 +38,9 @@ private:
     bool parsePrimitive(const QJsonObject &prim, SceneNode *node);
     bool parseLightData(const QJsonObject &lightData, SceneNode *node);
 
+    // Volumetrics
+    bool parseVolumeData(const QJsonObject &volumeData, SceneNode *node);
+
     std::string file_name;
 
     mutable std::map<std::string, SceneNode *> m_templates;

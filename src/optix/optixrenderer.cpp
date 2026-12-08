@@ -69,6 +69,8 @@ namespace
         case SHAPE_CUBE:     return PrimitiveType::PRIMITIVE_CUBE;
         case SHAPE_CONE:     return PrimitiveType::PRIMITIVE_CONE;
         case SHAPE_CYLINDER: return PrimitiveType::PRIMITIVE_CYLINDER;
+        case SHAPE_MANDELBULB: return PrimitiveType::PRIMITIVE_MANDELBULB;
+        case SHAPE_MENGERSPONGE: return PrimitiveType::PRIMITIVE_MENGERSPONGE;
         default:             return PrimitiveType::PRIMITIVE_SPHERE;
         }
     }
@@ -188,6 +190,7 @@ void OptixRenderer::render()
     launchParams.superSamplePattern = features.superSamplePattern;
     launchParams.maxRecursiveDepth  = features.maxRecursiveDepth;
     launchParams.onlyRenderNormals  = features.onlyRenderNormals;
+    launchParams.areaLightSamples   = features.areaLightSamples;
 
     launchParamsBuffer.upload(&launchParams, 1);
 
@@ -274,7 +277,7 @@ void OptixRenderer::createModule()
     pipelineCompileOptions.usesMotionBlur        = false;
     // IAS (one instance per shape) -> GAS (one per shape type), in both geometry modes
     pipelineCompileOptions.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_LEVEL_INSTANCING;
-    pipelineCompileOptions.numPayloadValues      = 3;   // 32-bit slots carried by a ray (e.g. a float3 color)
+    pipelineCompileOptions.numPayloadValues      = 4;   // 32-bit slots carried by a ray (e.g. a float3 color)
     pipelineCompileOptions.numAttributeValues    = 3;   // 32-bit slots from intersection -> closest-hit (e.g. a normal)
     pipelineCompileOptions.exceptionFlags        = OPTIX_EXCEPTION_FLAG_NONE;
     pipelineCompileOptions.pipelineLaunchParamsVariableName = "params";   // the __constant__ in programs.cu
@@ -419,6 +422,11 @@ void OptixRenderer::uploadScene(const RenderData& scene)
         shapeTextureFiles.push_back(tex.isUsed ? tex.filename : std::string());
     }
 
+    // Volumetrics
+    std::vector<GPUVolume> volumes;
+    for (const RenderVolumeData& v : scene.volumes)
+        volumes.push_back(sceneconvert::toVolume(v));
+
     std::vector<GPULight> lights;
     for (const SceneLightData& l : scene.lights)
         lights.push_back(sceneconvert::toLight(l));
@@ -427,6 +435,8 @@ void OptixRenderer::uploadScene(const RenderData& scene)
     shapesBuffer.allocAndUpload(shapes);
     lightsBuffer.allocAndUpload(lights);
 
+    volumesBuffer.allocAndUpload(volumes);
+
     // Update launch params on the CPU
     launchParams.shapes     = shapesBuffer.as<GPUShape>();
     launchParams.numShapes  = static_cast<int>(shapes.size());
@@ -434,6 +444,9 @@ void OptixRenderer::uploadScene(const RenderData& scene)
     launchParams.numLights  = static_cast<int>(lights.size());
     launchParams.globalData = sceneconvert::toGlobalData(scene.globalData);
     launchParams.camera     = sceneconvert::toCamera(scene.cameraData);   // setCamera() can override the view later
+
+    launchParams.volumes    = volumesBuffer.as<GPUVolume>();
+    launchParams.numVolumes = static_cast<int>(volumes.size());
 }
 
 OptixTraversableHandle OptixRenderer::buildAccel()
@@ -459,7 +472,12 @@ OptixTraversableHandle OptixRenderer::buildAccel()
         // OptixInstance::transform is a row-major 3x4 object-to-world matrix, the same layout as Mat3x4
         std::memcpy(inst.transform, &hostShapes[i].objectToWorld, sizeof(inst.transform));
         inst.instanceId        = static_cast<unsigned int>(i);          // optixGetInstanceId() -> params.shapes[i]
-        inst.sbtOffset         = kind * RAY_TYPE_COUNT;                 // this kind's hitgroup records
+
+        if (hostShapes[i].type == SHAPE_MANDELBULB || hostShapes[i].type == SHAPE_MENGERSPONGE)
+            inst.sbtOffset = GEOMETRY_ANALYTIC * RAY_TYPE_COUNT;
+        else
+            inst.sbtOffset = kind * RAY_TYPE_COUNT;                 // this kind's hitgroup records
+
         inst.visibilityMask    = 255;
         inst.flags             = OPTIX_INSTANCE_FLAG_NONE;
         inst.traversableHandle = shapeGAS[hostShapes[i].type];
@@ -485,7 +503,7 @@ void OptixRenderer::buildShapeGASes(OptixTraversableHandle handles[SHAPE_TYPE_CO
     {
         OptixBuildInput input = {};
 
-        if (!geometry.tessellate)
+        if (!geometry.tessellate || type == SHAPE_MANDELBULB || type == SHAPE_MENGERSPONGE)
         {
             // Analytic: one AABB around the unit primitive in object space ([-0.5, 0.5]^3).
             // The instance transform places it in the world; __intersection__shape does the rest.

@@ -73,7 +73,8 @@ bool CameraPath::load(const std::string& filePath)
 
     std::stable_sort(m_keys.begin(), m_keys.end(),
                      [](const CameraKeyframe& a, const CameraKeyframe& b) { return a.t < b.t; });
-    // Two keyframes at the same time would make a zero-length segment: keep the first
+
+    // Two keyframes at the same time would make a zero-length segment
     m_keys.erase(std::unique(m_keys.begin(), m_keys.end(),
                              [](const CameraKeyframe& a, const CameraKeyframe& b) { return a.t == b.t; }),
                  m_keys.end());

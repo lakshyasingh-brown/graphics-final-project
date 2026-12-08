@@ -4,6 +4,7 @@
 
 #include "shared/math.cuh"
 #include "shared/scenetypes.h"
+#include "random.cuh"
 
 namespace lighting
 {
@@ -92,6 +93,33 @@ namespace lighting
         return true;
     }
 
+    // ---- Area lights (Sam's soft shadows) ----------------------------------------------------
+
+    // Point in cell (u, v) of the rectangle; (ju, jv) is where in the cell, 0.5 = its centre
+    RT_HD float3 pointOnArea(const GPULight& light, int u, int v, float ju, float jv)
+    {
+        return light.pos + ((u + ju) / light.usteps) * light.uvec
+                         + ((v + jv) / light.vsteps) * light.vvec;
+    }
+
+    // The area light as one point light at a given spot on the rectangle
+    RT_HD bool sampleAreaPoint(const GPULight& light, float3 lightPoint, float3 position, LightSample& s)
+    {
+        float3 toLight = lightPoint - position;
+        s.distance = length(toLight);
+        if (s.distance <= 0.f)
+            return false;
+        s.L = toLight / s.distance;
+        s.intensity = attenuation(light, s.distance) * light.color;
+        return true;
+    }
+
+    // Unsampled fallback: a point light at the rectangle's centre (used by volumes)
+    RT_HD bool sampleAreaCentre(const GPULight& light, float3 position, LightSample& s)
+    {
+        return sampleAreaPoint(light, light.pos + 0.5f * light.uvec + 0.5f * light.vvec, position, s);
+    }
+
     RT_HD bool sampleLight(const GPULight& light, float3 position, LightSample& s)
     {
         switch (light.type)
@@ -99,6 +127,7 @@ namespace lighting
         case LIGHTKIND_DIRECTIONAL: return sampleDirectional(light, s);
         case LIGHTKIND_POINT:       return samplePoint(light, position, s);
         case LIGHTKIND_SPOT:        return sampleSpot(light, position, s);
+        case LIGHTKIND_AREA:        return sampleAreaCentre(light, position, s);
         default:                    return false;
         }
     }
@@ -125,14 +154,54 @@ namespace lighting
         return light.intensity * (diffuse + specular);
     }
 
+    // Diffuse + specular from an area light with soft shadows (Sam's RayTracer::phong):
+    // every sample is a point light on the rectangle with its own shadow ray, and the light's
+    // contribution is the shading averaged over the samples, scaled by the fraction that is visible.
+    //   areaSamples <= 0 (or no rng): Sam's full grid, one jittered point per cell, every frame
+    //   areaSamples  > 0            : that many random cells per frame; accumulation averages them
+    template <typename OcclusionFn>
+    RT_HD float3 areaLight(const GPULight& light, float3 position, float3 shadowOrigin,
+                           float3 normal, float3 toCamera, float3 diffuseColor,
+                           const GPUMaterial& material, const GPUGlobalData& globalData,
+                           const OcclusionFn& isOccluded, rng::Rng* rng, int areaSamples)
+    {
+        const int  cells    = light.usteps * light.vsteps;
+        const bool fullGrid = areaSamples <= 0 || rng == nullptr;
+        const int  samples  = fullGrid ? cells : areaSamples;
+
+        float3 shaded  = make_float3(0.f, 0.f, 0.f);
+        int    visible = 0;
+        for (int k = 0; k < samples; ++k)
+        {
+            const int cell = fullGrid ? k : min(static_cast<int>(rng->next() * cells), cells - 1);
+            const float ju = rng ? rng->next() : 0.5f;   // jitter inside the cell (Sam's AREA_LIGHT_JITTER)
+            const float jv = rng ? rng->next() : 0.5f;
+
+            LightSample s;
+            if (!sampleAreaPoint(light, pointOnArea(light, cell % light.usteps, cell / light.usteps, ju, jv),
+                                 position, s))
+                continue;
+
+            if (!isOccluded(shadowOrigin, s.L, s.distance))
+                ++visible;
+            shaded += diffuseAndSpecular(s, normal, toCamera, diffuseColor, material, globalData);
+        }
+
+        // Sam's weighting: (visible / N) * (sum of shading / N)
+        const float n = static_cast<float>(samples);
+        return (visible / n) / n * shaded;
+    }
+
     // Ambient + diffuse + specular from every light.
     // pass a lambda that always returns false to turn shadows off.
+    //   rng / areaSamples: area-light sampling (see areaLight); nullptr = unjittered full grid
     template <typename OcclusionFn>
     RT_HD float3 phong(float3 position, float3 normal, float3 toCamera,
                        const GPUMaterial& material, const GPUGlobalData& globalData,
                        const GPULight* lights, int numLights,
                        const OcclusionFn& isOccluded,
-                       float3 textureColor = make_float3(0.f, 0.f, 0.f))
+                       float3 textureColor = make_float3(0.f, 0.f, 0.f),
+                       rng::Rng* rng = nullptr, int areaSamples = 0)
     {
         normal   = normalize(normal);
         toCamera = normalize(toCamera);
@@ -150,6 +219,13 @@ namespace lighting
         const float3 shadowOrigin = position + rt::RAY_OFFSET * normal;
         for (int i = 0; i < numLights; ++i)
         {
+            if (lights[i].type == LIGHTKIND_AREA)
+            {
+                illumination += areaLight(lights[i], position, shadowOrigin, normal, toCamera,
+                                          diffuseColor, material, globalData, isOccluded, rng, areaSamples);
+                continue;
+            }
+
             LightSample s;
             if (!sampleLight(lights[i], position, s) || isOccluded(shadowOrigin, s.L, s.distance))
                 continue;

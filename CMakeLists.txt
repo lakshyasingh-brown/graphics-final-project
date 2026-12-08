@@ -80,6 +80,9 @@ add_executable(GPU_RayTracer
     src/viewer/viewer.h src/viewer/viewer.cpp
     src/camera/camera.h src/camera/camera.cpp
     src/camera/camerapath.h src/camera/camerapath.cpp
+    src/device/volume.cuh
+
+
 )
 add_dependencies(GPU_RayTracer optix_programs)
 

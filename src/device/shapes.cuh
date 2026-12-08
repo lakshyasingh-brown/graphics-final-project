@@ -12,7 +12,7 @@ namespace shapemath
     constexpr float INF = 1e30f;
 
     // Keeps the nearest candidate hit with t > tmin
-    struct Closest
+    struct   Closest
     {
         float  t;
         float3 n;   // object space, not normalized
@@ -149,15 +149,29 @@ namespace shapemath
         }
     }
 
+    RT_HD void mandelbulb(float3 p, float3 d, Closest& c)
+    {
+
+    }
+
+    RT_HD void mengersponge(float3 p, float3 d, Closest& c)
+    {
+
+    }
+
     // Dispatch on ShapeType. p, d: the object-space ray.
     RT_HD void intersectObject(int type, float3 p, float3 d, Closest& c)
     {
         switch (type)
         {
-        case SHAPE_SPHERE:   sphere(p, d, c);   break;
-        case SHAPE_CUBE:     cube(p, d, c);     break;
-        case SHAPE_CYLINDER: cylinder(p, d, c); break;
-        case SHAPE_CONE:     cone(p, d, c);     break;
+        case SHAPE_SPHERE:   sphere(p, d, c);           break;
+        case SHAPE_CUBE:     cube(p, d, c);             break;
+        case SHAPE_CYLINDER: cylinder(p, d, c);         break;
+        case SHAPE_CONE:     cone(p, d, c);             break;
+
+        case SHAPE_MANDELBULB: mandelbulb(p, d, c);     break;
+        case SHAPE_MENGERSPONGE: mengersponge(p, d,c ); break;
+
         default: break;
         }
     }

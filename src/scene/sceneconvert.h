@@ -23,6 +23,8 @@ namespace sceneconvert
     GPULight      toLight(const SceneLightData& l);
     GPUGlobalData toGlobalData(const SceneGlobalData& g);
 
+    GPUVolume toVolume(const RenderVolumeData& v);
+
     // Same basis as Camera::computeView in Project 2
     GPUCamera toCamera(const SceneCameraData& c);
 }

@@ -49,13 +49,14 @@ enum GeometryKind : int
 };
 
 // One scene primitive (the GPU version of Project 2's Shape): a unit primitive placed in
-// the world by its CTM. Stored in an array indexed by optixGetInstanceId()
+// the world by its CTM. Stored in an array indexed by optixGetInstanceI-d()
 struct GPUShape
 {
     int         type;            // ShapeType (scenetypes.h)
     Mat3x4      objectToWorld;   // CTM
     GPUMaterial material;
 };
+
 
 struct LaunchParams
 {
@@ -91,6 +92,10 @@ struct LaunchParams
 
     GPUGlobalData globalData;  // ka, kd, ks, kt
 
+    // Volumes
+    const GPUVolume* volumes;    // device pointer, numVolumes entries
+    int              numVolumes;
+
     // One texture object per loaded image, indexed by GPUMaterial::textureIndex.
     // Device pointer, numTextures entries (nullptr / 0 until createTextures() fills it)
     const cudaTextureObject_t* textures;
@@ -105,4 +110,5 @@ struct LaunchParams
     int superSamplePattern;   // Settings/super-sampler-pattern (SuperSamplePattern)
     int maxRecursiveDepth;    // Settings/maximum-recursive-depth
     int onlyRenderNormals;    // Settings/only-render-normals
+    int areaLightSamples;     // Settings/area-light-samples: 0 = full usteps x vsteps grid, N = N random cells per frame
 };

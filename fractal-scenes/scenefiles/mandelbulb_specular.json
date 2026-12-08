@@ -1,0 +1,87 @@
+{
+  "name": "root",
+  "globalData": {
+    "ambientCoeff": 0.5,
+    "diffuseCoeff": 0.8,
+    "specularCoeff": 1.0,
+    "transparentCoeff": 0
+  },
+  "cameraData": {
+    "position": [
+      4.0,
+      3.0,
+      4.0
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "heightAngle": 30.0,
+    "focus": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "groups": [
+    {
+      "lights": [
+        {
+          "type": "directional",
+          "color": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "direction": [
+            -1.0,
+            -1.5,
+            -0.5
+          ]
+        },
+        {
+          "type": "directional",
+          "color": [
+            0.6,
+            0.6,
+            0.7
+          ],
+          "direction": [
+            1.0,
+            0.3,
+            1.0
+          ]
+        }
+      ]
+    },
+    {
+      "scale": [
+        3.0,
+        3.0,
+        3.0
+      ],
+      "primitives": [
+        {
+          "type": "mandelbulb",
+          "diffuse": [
+            0.7,
+            0.85,
+            1.0
+          ],
+          "ambient": [
+            0.35,
+            0.42,
+            0.5
+          ],
+          "specular": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 80.0
+        }
+      ]
+    }
+  ]
+}

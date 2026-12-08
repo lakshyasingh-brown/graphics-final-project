@@ -1,168 +1,141 @@
-#include <QGuiApplication>
+#include <QCoreApplication>
 #include <QCommandLineParser>
-#include <QDir>
-#include <QFileInfo>
 #include <QImage>
-#include <QSettings>
+#include <QtCore>
 
-#include <chrono>
-#include <cstring>
 #include <iostream>
-#include <vector>
+#include "utils/ini_utils.h"
+#include "utils/sceneparser.h"
+#include "raytracer/raytracer.h"
+#include "raytracer/raytracescene.h"
 
-#include "scene/sceneparser.h"
-#include "optix/optixrenderer.h"
-#include "viewer/viewer.h"
-
-// CMake passes the path of the compiled programs.cu (OptiX IR) in this macro
-#ifndef OPTIX_MODULE_FILE
-#error "OPTIX_MODULE_FILE must be defined by CMake (path to the compiled programs.cu)"
-#endif
-
-// Timing checkpoints: checkpoint("label") prints the milliseconds since the previous checkpoint
-static auto lastCheckpoint = std::chrono::steady_clock::now();
-static void checkpoint(const char* label) {
-    auto now = std::chrono::steady_clock::now();
-    std::cout << "[time] " << label << ": " << std::chrono::duration<double, std::milli>(now - lastCheckpoint).count() << " ms" << std::endl;
-    lastCheckpoint = now;
-}
-
-// Flow: read the .ini config -> parse the scene JSON -> render into a pixel buffer -> save as an image.
 int main(int argc, char *argv[])
 {
-    // QGuiApplication: needed for the --live window; the offline path works the same with it
-    QGuiApplication a(argc, argv);
+    QCoreApplication a(argc, argv);
 
-    // ---- 1. Command line: expect exactly one argument, the path to a .ini config ----
+    // Get the command line parser
     QCommandLineParser parser;
-    parser.addHelpOption();                                                    // enables --help / -h
-    parser.addPositionalArgument("config", "Path of the config file.");        // documents the argument for --help
-    QCommandLineOption liveOption("live", "Open a window and render live (WASD + mouse) instead of saving a PNG.");
-    parser.addOption(liveOption);
-    QCommandLineOption tessellateOption("tessellate", "Render Project 5's triangle meshes instead of exact analytic shapes (overrides Settings/tessellate).");
-    parser.addOption(tessellateOption);
-    parser.process(a);                                                         // parses argv (exits on --help)
+    parser.addHelpOption();
 
-    auto positionalArgs = parser.positionalArguments();   // arguments that aren't flags
+    // add positiional argument => for config file ...
+    parser.addPositionalArgument("config", "Path of the config file.");
+    parser.process(a);
+
+    // Get positional cmd args; need at least 1
+    auto positionalArgs = parser.positionalArguments();
     if (positionalArgs.size() != 1) {
         std::cerr << "Not enough arguments. Please provide a path to a config file (.ini) as a command-line argument." << std::endl;
+        a.exit(1);
         return 1;
     }
 
-    // ---- 2. Read the .ini config ----
+    // init a QSettings with the ini file
     QSettings settings( positionalArgs[0], QSettings::IniFormat );
-    QString iScenePath = settings.value("IO/scene").toString();    // input scene (.json)
-    QString oImagePath = settings.value("IO/output").toString();   // output image (.png)
 
-    // ---- 3. Parse the scene file ----
-    // SceneParser (from Project 2) reads the JSON scene graph and flattens it:
-    // every primitive gets its CTM and every light its world-space position/direction
-    // so RenderData is a flat list of shapes + lights + camera + global coefficients
+    // Get the input scene file and the output image file.
+    QString iScenePath = settings.value("IO/scene").toString();
+    QString oImagePath = settings.value("IO/output").toString();
+
+
+    // The RenderData ... (need to remember what this is)
+    // contains all the data needed to render a scene
     RenderData metaData;
-    if (!SceneParser::parse(iScenePath.toStdString(), metaData)) {
+
+    // I guess if you parse and write into metaData which is all the data we
+    // need to render scene
+    bool success = SceneParser::parse(iScenePath.toStdString(), metaData);
+
+    // If it wasn't successful, we ain't parse scene proper
+    if (!success) {
         std::cerr << "Error loading scene: \"" << iScenePath.toStdString() << "\"" << std::endl;
-        return 1;
-    }
-    std::cout << "Shapes: " << metaData.shapes.size() << std::endl;
-    checkpoint("start + parse");
-
-    // Output resolution, from the [Canvas] section
-    const int width  = settings.value("Canvas/width").toInt();
-    const int height = settings.value("Canvas/height").toInt();
-
-    // ---- 4. Render ----
-    // The frame buffer on the host side with one uchar4 (r, g, b, a bytes) per pixel, stored row by row
-    // Pixel (row, col) is pixels[row * width + col].
-    std::vector<uchar4> pixels(static_cast<size_t>(width) * height, make_uchar4(0, 0, 0, 255));
-
-    // OptixRenderer throws std::runtime_error on any CUDA / OptiX failure
-    try {
-        // Geometry representation (Settings/tessellate): exact analytic shapes by default,
-        // or Project 5's triangle meshes so the two modes can be compared
-        OptixRenderer::GeometryOptions geometry;
-        geometry.tessellate = parser.isSet(tessellateOption) || settings.value("Settings/tessellate", false).toBool();
-        geometry.param1     = settings.value("Settings/tessellation-param1", geometry.param1).toInt();
-        geometry.param2     = settings.value("Settings/tessellation-param2", geometry.param2).toInt();
-
-        // Steps: CUDA + OptiX init, module, programs, pipeline, scene upload, BVH, SBT
-        checkpoint("before setup");
-        OptixRenderer renderer(OPTIX_MODULE_FILE, metaData, geometry);
-        checkpoint("setup");
-
-        // Feature toggles from the .ini (copied into LaunchParams by render())
-        renderer.features.enableShadows     = settings.value("Feature/shadows").toBool();
-        renderer.features.enableReflection  = settings.value("Feature/reflect").toBool();
-        renderer.features.enableRefraction  = settings.value("Feature/refract").toBool();
-        renderer.features.enableTextureMap  = settings.value("Feature/texture").toBool();
-        renderer.features.maxRecursiveDepth = settings.value("Settings/maximum-recursive-depth", 4).toInt();
-        renderer.features.onlyRenderNormals = settings.value("Settings/only-render-normals").toBool();
-
-        // Supersampling: one sample per pixel unless Feature/super-sample is on
-        if (settings.value("Feature/super-sample").toBool()) {
-            renderer.features.samplesPerPixel = settings.value("Settings/samples-per-pixel", 1).toInt();
-
-            const QString pattern = settings.value("Settings/super-sampler-pattern", "grid").toString();
-            if      (pattern == "halton")     renderer.features.superSamplePattern = SUPERSAMPLE_HALTON;
-            else if (pattern == "hammersley") renderer.features.superSamplePattern = SUPERSAMPLE_HAMMERSLEY;
-            else                              renderer.features.superSamplePattern = SUPERSAMPLE_GRID;
-        }
-
-        // Live mode: the window keeps rendering until it is closed
-        if (parser.isSet(liveOption)) {
-            Viewer viewer(renderer, metaData.cameraData, width, height);
-
-            // Camera paths (IO/camerapath in the .ini), played back with Enter
-            const QString cameraPathFile = settings.value("IO/camerapath").toString();
-            if (!cameraPathFile.isEmpty()) {
-                CameraPath path;
-                if (!path.load(cameraPathFile.toStdString())) {
-                    std::cerr << "Error loading camera path: \"" << cameraPathFile.toStdString() << "\"" << std::endl;
-                    return 1;
-                }
-                viewer.setCameraPath(path);
-            }
-
-            viewer.show();
-            return a.exec();
-        }
-
-        // Steps: frame buffers, launch, sync, download
-        renderer.resize(make_int2(width, height));
-
-        // render() waits for the GPU (CUDA_SYNC_CHECK), so each checkpoint is a full frame.
-        // The second frame skips the one-time cost of the first launch.
-        checkpoint("before render");
-        renderer.render();
-        checkpoint("first frame");
-        renderer.render();
-        checkpoint("second frame");
-        renderer.render();
-        checkpoint("third frame");
-
-        // finalColorBuffer holds one packed rgba8 per pixel, same bytes as uchar4
-        renderer.downloadPixels(reinterpret_cast<uint32_t*>(pixels.data()));
-    }
-    catch (const std::exception& e) {
-        std::cerr << "Render failed: " << e.what() << std::endl;
+        a.exit(1);
         return 1;
     }
 
-    // ---- 5. Save the image ----
-    QImage image(width, height, QImage::Format_RGBX8888);
-    for (int row = 0; row < height; ++row)
-        std::memcpy(image.scanLine(row), pixels.data() + static_cast<size_t>(row) * width, width * sizeof(uchar4));
+    // Raytracing-relevant code starts here
 
-    // Create the output folder if it doesn't exist
-    QDir().mkpath(QFileInfo(oImagePath).absolutePath());
+    // Get canvas width and height
+    int width = settings.value("Canvas/width").toInt();
+    int height = settings.value("Canvas/height").toInt();
 
-    // save() picks the format from the file extension, else force PNG
-    if (image.save(oImagePath) || image.save(oImagePath, "PNG")) {
-        checkpoint("save");
+
+    // Extracting data pointer from Qt's image API
+    // Guessing, you make an image and then flatten the list for accessing into each pixel  yuno...
+    QImage image = QImage(width, height, QImage::Format_RGBX8888);
+    image.fill(Qt::black);
+
+    // Note this is a ptr to an rgba type, so essentially it's just an array.
+    RGBA *data = reinterpret_cast<RGBA *>(image.bits());
+
+    // Setting up the raytracer
+    // RayTracer config stuff, features I guess
+    RayTracer::Config rtConfig{};
+    rtConfig.enableShadow        = settings.value("Feature/shadows").toBool();
+    rtConfig.enableReflection    = settings.value("Feature/reflect").toBool();
+    rtConfig.enableRefraction    = settings.value("Feature/refract").toBool();
+
+    // Enabling different settings
+    rtConfig.enableTextureMap = settings.value("Feature/texture").toBool();
+
+    if (rtConfig.enableTextureMap)
+        rtConfig.textureFilterType = IniUtils::textureFilterTypeFromString(settings.value("Feature/texture-filter").toString());
+
+    rtConfig.enableParallelism   = settings.value("Feature/parallel").toBool();
+
+    rtConfig.enableSuperSample   = settings.value("Feature/super-sample").toBool();
+    if (settings.contains("Settings/samples-per-pixel"))
+        rtConfig.samplesPerPixel = settings.value("Settings/samples-per-pixel").toInt();
+    if (settings.contains("Settings/super-sampler-pattern"))
+        rtConfig.superSamplerPattern = IniUtils::superSamplerPatternFromString(settings.value("Settings/super-sampler-pattern").toString());
+
+    rtConfig.enableAcceleration  = settings.value("Feature/acceleration").toBool();
+    rtConfig.enableDepthOfField  = settings.value("Feature/depthoffield").toBool();
+    rtConfig.maxRecursiveDepth   = settings.value("Settings/maximum-recursive-depth").toInt();
+    rtConfig.onlyRenderNormals   = settings.value("Settings/only-render-normals").toBool();
+
+    rtConfig.enableMipMapping = settings.value("Feature/mipmapping").toBool();
+
+    rtConfig.mipDebugColors = settings.value("Feature/mip-debug-colors").toBool();
+
+    rtConfig.fullRayDifferentials = settings.value("Feature/full-ray-differentials", true).toBool();
+
+    bool gaussianPrefilter = settings.value("Settings/mip-prefilter").toString() == "gaussian";
+
+    if (rtConfig.textureFilterType == TextureFilterType::Trilinear && !rtConfig.enableMipMapping) {
+        std::cerr << "Error: Trilinear filtering requires mip-mapping." << std::endl;
+        a.exit(1);
+        return 1;
+    }
+
+    // Now make your raytracer with said settings
+    RayTracer raytracer{ rtConfig };
+
+    // Make your RayTracerScene with metaData which is the RenderData
+    // contains all the data needed to render a scene
+    // constructed from parsing the scene data.
+    // width and height here is the canvas's width and height.
+    RayTraceScene rtScene{ width, height, rtConfig.enableMipMapping, gaussianPrefilter, metaData };
+
+
+
+    // Note that we're passing `data` as a pointer (to its first element)
+    // Recall from Lab 1 that you can access its elements like this: `data[i]`
+    // data in this case is your canvas, your image canvas. 
+    // The place where you're gonna render
+    raytracer.render(data, rtScene);
+
+    // Saving the image
+    // Save image
+    success = image.save(oImagePath);
+    if (!success) {
+        success = image.save(oImagePath, "PNG");
+    }
+    if (success) {
         std::cout << "Saved rendered image to \"" << oImagePath.toStdString() << "\"" << std::endl;
     } else {
         std::cerr << "Error: failed to save image to \"" << oImagePath.toStdString() << "\"" << std::endl;
-        return 1;
     }
 
+    a.exit();
     return 0;
 }

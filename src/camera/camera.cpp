@@ -1,52 +1,134 @@
-#include "camera/camera.h"
-#include <cmath>
+#include <stdexcept>
+#include "camera.h"
+#include "utils/ray.h"
+#include "utils/scenedata.h"
 
-// rotationMatrix from Project 5's common/mathutils.h (the rest of that header would clash
-// with shared/math.cuh, which defines rt::PI and rt::RAY_OFFSET too)
-namespace
+Camera::Camera(SceneCameraData camera_data, float window_width, float window_height)
 {
-    // Rotation by `angle` radians about `axis` (any length, not zero), using
-    // Rodrigues' formula: R = cos(a) I + (1 - cos(a)) u u^T + sin(a) [u]x
-    inline glm::mat3 rotationMatrix(const glm::vec3& axis, float angle)
-    {
-        const glm::vec3 u = glm::normalize(axis);
-        const float c = std::cos(angle);
-        const float s = std::sin(angle);
-        const float t = 1.f - c;
+    // Recall homgeneous cords
+    // 0 => dir
+    // 1 => point
+    // pos == point (can be translated)
+    // look and up dir (0)
 
-        // glm is column-major: R[col][row]
-        glm::mat3 R;
-        R[0][0] = c + t * u.x * u.x;        R[1][0] = t * u.x * u.y - s * u.z;  R[2][0] = t * u.x * u.z + s * u.y;
-        R[0][1] = t * u.x * u.y + s * u.z;  R[1][1] = c + t * u.y * u.y;        R[2][1] = t * u.y * u.z - s * u.x;
-        R[0][2] = t * u.x * u.z - s * u.y;  R[1][2] = t * u.y * u.z + s * u.x;  R[2][2] = c + t * u.z * u.z;
-        return R;
-    }
+    // Storing the view matrix and inverse view matrix
+
+    // u,v,w occur in 3 dimen. Calculate them
+    glm::vec3 look_3 = glm::vec3(camera_data.look);
+    glm::vec3 up_3 = glm::vec3(camera_data.up);
+
+    glm::vec3 w = -look_3 / glm::length(look_3);
+    glm::vec3 v_prime = up_3 - (glm::dot(up_3, w)) * w;
+    glm::vec3 v = v_prime / glm::length(v_prime);
+
+    glm::vec3 u = glm::cross(v, w);
+
+    // Come up with your translation matrix ...
+    glm::vec4 translate_col_1(1, 0, 0, 0);
+    glm::vec4 translate_col_2(0, 1, 0, 0);
+    glm::vec4 translate_col_3(0, 0, 1, 0);
+    glm::vec4 translate_col_4(-camera_data.pos[0], -camera_data.pos[1], -camera_data.pos[2], 1);
+
+    glm::mat4 translate_matrix(translate_col_1, translate_col_2, translate_col_3, translate_col_4);
+
+    // Come up with your rotation matrix
+    glm::vec4 rotate_col_1(u[0], v[0], w[0], 0);
+    glm::vec4 rotate_col_2(u[1], v[1], w[1], 0);
+    glm::vec4 rotate_col_3(u[2], v[2], w[2], 0);
+    glm::vec4 rotate_col_4(0, 0, 0, 1);
+
+    glm::mat4 rotate_matrix(rotate_col_1, rotate_col_2, rotate_col_3, rotate_col_4);
+
+    // View Matrix: M_rotate * M_ translate
+    view_matrix_ = rotate_matrix * translate_matrix;
+    inverse_view_matrix_ = glm::inverse(view_matrix_);
+
+    // Aspect Ratio: Width/Height
+    aspect_ratio_ = window_width / window_height;
+
+    // Store window width and height for ray tracing purposes ...
+    image_width_ = window_width;
+    image_height_ = window_height;
+
+    // Store height angle for ray tracing purposes ...
+    height_angle_ = camera_data.heightAngle;
+
+    // Storing for Depth of Field purposes
+    aperture_ = camera_data.aperture;
+    focal_length_ = camera_data.focalLength;
+
+    // Compute the plane width and height from height andle and aspect ratio
+    // V = 2*k * tan(height_angle/2) <= SOH CAH TOA esque
+    V_plane_height = 2 * k_depth_ * std::tan(height_angle_ / 2.0);
+    U_plane_width = V_plane_height * aspect_ratio_;
+
+    // Partial d(dir)/d(x)
+    // negative to flip vertical dir so things are up right..
+    partial_d_partial_x_per_pixel_ = (U_plane_width / image_width_) * u;
+    partial_d_partial_y_per_pixel_ = -(V_plane_height / image_height_) * v;
 }
 
-Camera::Camera(const SceneCameraData &data)
-    : m_pos(data.pos),
-    m_look(data.look),
-    m_up(data.up)
+glm::mat4 Camera::getViewMatrix() const
 {
+    // Optional TODO: implement the getter or make your own design
+    return view_matrix_;
 }
 
-void Camera::translate(const glm::vec3& offset)
+glm::mat4 Camera::getInverseViewMatrix() const
 {
-    m_pos += offset;
+    return inverse_view_matrix_;
 }
 
-void Camera::rotate(const glm::vec3& axis, float angle)
+float Camera::getAspectRatio() const
 {
-    const glm::vec3 newLook = rotationMatrix(axis, angle) * m_look;
+    // Optional TODO: implement the getter or make your own design
+    return aspect_ratio_;
+}
 
-    // Stop just short of looking straight along up, where the view basis breaks down.
-    // Checks both the scene's up (used by the renderer's basis) and world up (used by
-    // the movement and rotation axes in Realtime).
-    const glm::vec3 dir = glm::normalize(newLook);
-    const glm::vec3 worldUp(0.f, 1.f, 0.f);
-    if (std::abs(glm::dot(dir, glm::normalize(m_up))) > 0.999f ||
-        std::abs(glm::dot(dir, worldUp)) > 0.999f)
-        return;
+float Camera::getHeightAngle() const
+{
+    // Optional TODO: implement the getter or make your own design
+    return height_angle_;
+}
 
-    m_look = newLook;
+float Camera::getFocalLength() const
+{
+    return focal_length_;
+}
+
+float Camera::getAperture() const
+{
+    return aperture_;
+}
+
+Ray Camera::getRayInWorldCoordForPixel(int row, int col, glm::vec2 pixel_ray_offset) const
+{
+
+    // Take to "center" => +0.5, or the position by adding its offset
+    // then, divide by width and height respectively that's 0-1 normalization.
+    // Then the subtraction of 0.5 is to take it to the range (-0.5, 0.5)
+    float x = (col + pixel_ray_offset.x) / image_width_ - 0.5;
+    float y = (row + pixel_ray_offset.y) / image_height_ - 0.5;
+
+    // Flip y because of top left pos and grows downwards ...
+    y *= -1;
+
+    // Construct this by multiplyung x by the width and
+    // y by height, then it's just negative depth since it's along
+    // -z axis.
+    glm::vec4 uvk_ray_dir{U_plane_width * x, V_plane_height * y, -k_depth_, 0};
+
+    // (Pos, dir) in camera space
+    // Ray is typically  (eye, uvk_ray_dir) but all these are in camera space,
+    // so we send them to world space ...
+    return Ray{inverse_view_matrix_ * eye, inverse_view_matrix_ * uvk_ray_dir};
+}
+
+RayDifferentials Camera::getRayDifferentials(int samples_per_side) const
+{
+
+    return RayDifferentials{glm::vec3(0),
+                            glm::vec3(0),
+                            partial_d_partial_x_per_pixel_ / (float)samples_per_side,
+                            partial_d_partial_y_per_pixel_ / (float)samples_per_side};
 }

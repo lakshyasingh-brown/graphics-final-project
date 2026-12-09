@@ -45,6 +45,7 @@ enum GeometryKind : int
 {
     GEOMETRY_ANALYTIC = 0,   // one unit AABB per shape type + __intersection__shape (shapes.cuh)
     GEOMETRY_TRIANGLES,      // tessellated unit shapes (Project 5), built-in triangle intersection
+    GEOMETRY_MESH,           // OBJ meshes: built-in triangles + __anyhit__alpha for texture cutouts (leaves)
     GEOMETRY_KIND_COUNT
 };
 
@@ -52,9 +53,10 @@ enum GeometryKind : int
 // the world by its CTM. Stored in an array indexed by optixGetInstanceI-d()
 struct GPUShape
 {
-    int         type;            // ShapeType (scenetypes.h)
+    int         type;            // ShapeType (scenetypes.h), or SHAPE_MESH
     Mat3x4      objectToWorld;   // CTM
     GPUMaterial material;
+    int         meshIndex;       // into LaunchParams::objMeshes when type == SHAPE_MESH, else -1
 };
 
 
@@ -87,6 +89,10 @@ struct LaunchParams
     // 3 vertices per triangle (no index buffer). Only set in GEOMETRY_TRIANGLES mode, else nullptr.
     const float* meshes[SHAPE_TYPE_COUNT];
 
+    // OBJ meshes (GPUShape::meshIndex), device pointer, numObjMeshes entries
+    const GPUMesh* objMeshes;
+    int            numObjMeshes;
+
     const GPULight* lights;    // device pointer, numLights entries
     int             numLights;
 
@@ -111,4 +117,6 @@ struct LaunchParams
     int maxRecursiveDepth;    // Settings/maximum-recursive-depth
     int onlyRenderNormals;    // Settings/only-render-normals
     int areaLightSamples;     // Settings/area-light-samples: 0 = full usteps x vsteps grid, N = N random cells per frame
+    int marchSteps;           // Settings/march-steps: sphere-tracing step cap for the SDF fractals
+    int volumeShadows;        // Feature/volume-shadows: opaque objects block light inside volumes (needs Feature/shadows)
 };

@@ -120,6 +120,20 @@ namespace volume
         }
     }
 
+    // Is the object-space point inside the unit volume shape?
+    RT_HD bool insideUnitShape(int shapeType, float3 p)
+    {
+        const float r = sqrtf(p.x * p.x + p.z * p.z);
+        switch (shapeType)
+        {
+        case SHAPE_SPHERE:   return dot(p, p) <= 0.25f;
+        case SHAPE_CUBE:     return fmaxf(fabsf(p.x), fmaxf(fabsf(p.y), fabsf(p.z))) <= 0.5f;
+        case SHAPE_CYLINDER: return fabsf(p.y) <= 0.5f && r <= 0.5f;
+        case SHAPE_CONE:     return fabsf(p.y) <= 0.5f && r <= 0.5f * (0.5f - p.y);   // radius 0.5 at the base, 0 at the apex
+        default:             return false;
+        }
+    }
+
     // Where a world ray (unit dir) enters and leaves the volume (Volume::intersectRange).
     // Starting inside gives t0 = 0. False if the ray never touches the volume ahead of it.
     RT_HD bool intersectRange(const GPUVolume& v, float3 origin, float3 dir, float& t0, float& t1)
@@ -133,19 +147,21 @@ namespace volume
         if (!first.found())
             return false;
 
-        // Convex shape: a second hit past the first means we started outside
-        shapemath::Closest second(first.t + shapemath::EPS);
-        shapemath::intersectObject(v.shape_type, p, d, second);
-        if (second.found())
-        {
-            t0 = first.t;
-            t1 = second.t;
-        }
-        else
+        // Starting inside: march from here to the exit. Test the origin directly rather than
+        // looking for a second hit, which near the cube's edges can find the same exit twice
+        // (the edge tolerance in shapemath::cube) and leave just a sliver to march.
+        if (insideUnitShape(v.shape_type, p))
         {
             t0 = 0.f;
             t1 = first.t;
+            return true;
         }
+
+        // Outside (convex shape): the first hit is the entry, the next one the exit
+        shapemath::Closest second(first.t + shapemath::EPS);
+        shapemath::intersectObject(v.shape_type, p, d, second);
+        t0 = first.t;
+        t1 = second.found() ? second.t : first.t;   // no exit: grazing hit, nothing to march
         return true;
     }
 
@@ -192,8 +208,13 @@ namespace volume
     // ---- Shading -----------------------------------------------------------------------------
 
     // March the view ray from t0 to t1 and composite over `background` (Volume::shade)
+    //   isOccluded(origin, dir, maxDist): true when an opaque surface blocks the light, so
+    //   objects inside or near the volume cast shadows into it (light shafts). Pass a lambda
+    //   that always returns false to skip it.
+    template <typename OcclusionFn>
     RT_HD float3 shade(const GPUVolume& v, float3 origin, float3 dir, float t0, float t1,
-                       float3 background, const GPULight* lights, int numLights, Rng& rng)
+                       float3 background, const GPULight* lights, int numLights, Rng& rng,
+                       const OcclusionFn& isOccluded)
     {
         const float distance = t1 - t0;
         if (distance <= 0.f)
@@ -233,6 +254,10 @@ namespace volume
                     if (marchEnd <= 0.f)
                         continue;
 
+                    // An opaque surface between this sample and the light: no light reaches it
+                    if (isOccluded(sample, ls.L, ls.distance))
+                        continue;
+
                     const int   lightSteps  = min(MAX_STEPS, (int)ceilf(marchEnd / v.target_light_step_size_));
                     const float lightStride = marchEnd / lightSteps;
 
@@ -266,9 +291,11 @@ namespace volume
     // Every volume the ray passes through, composited farthest first over `color`
     // (the loop at the end of Sam's RayTracer::traceRay).
     //   surfaceT: distance to the opaque surface the ray hit, or a huge value on a miss
+    template <typename OcclusionFn>
     RT_HD float3 applyVolumes(const GPUVolume* volumes, int numVolumes,
                               float3 origin, float3 dir, float surfaceT, float3 color,
-                              const GPULight* lights, int numLights, Rng& rng)
+                              const GPULight* lights, int numLights, Rng& rng,
+                              const OcclusionFn& isOccluded)
     {
         int   idx[MAX_VOLUMES_PER_RAY];
         float span0[MAX_VOLUMES_PER_RAY], span1[MAX_VOLUMES_PER_RAY];
@@ -298,7 +325,8 @@ namespace volume
         }
 
         for (int k = 0; k < count; ++k)
-            color = shade(volumes[idx[k]], origin, dir, span0[k], span1[k], color, lights, numLights, rng);
+            color = shade(volumes[idx[k]], origin, dir, span0[k], span1[k], color, lights, numLights, rng,
+                          isOccluded);
         return color;
     }
 }

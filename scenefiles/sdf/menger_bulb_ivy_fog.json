@@ -1,0 +1,731 @@
+{
+  "name": "root",
+  "globalData": {
+    "ambientCoeff": 0.35,
+    "diffuseCoeff": 0.8,
+    "specularCoeff": 0.35,
+    "transparentCoeff": 0
+  },
+  "cameraData": {
+    "position": [
+      1.5,
+      0.55,
+      5.6
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "focus": [
+      0.0,
+      -0.05,
+      0.0
+    ],
+    "heightAngle": 42.0
+  },
+  "groups": [
+    {
+      "name": "area (inside): top tunnel, warm, strongest",
+      "translate": [
+        -0.15,
+        0.7,
+        -0.15
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            1.0,
+            0.78,
+            0.5
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0.3,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0,
+            0.3
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (inside): bottom tunnel, orange",
+      "translate": [
+        -0.15,
+        -0.7,
+        -0.15
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            1.0,
+            0.55,
+            0.25
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0.3,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0,
+            0.3
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (inside): right (+x) tunnel, amber",
+      "translate": [
+        0.7,
+        -0.15,
+        -0.15
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            1.2,
+            0.85,
+            0.4
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0,
+            0.3,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0,
+            0.3
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (inside): left (-x) tunnel, rose",
+      "translate": [
+        -0.7,
+        -0.15,
+        -0.15
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            0.85,
+            0.4,
+            0.55
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0,
+            0.3,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0,
+            0.3
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (inside): back (-z) tunnel, magenta rim",
+      "translate": [
+        -0.15,
+        -0.15,
+        -0.7
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            1.3,
+            0.45,
+            0.9
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0.3,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0.3,
+            0
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (inside): front (+z) tunnel, cool, dimmest",
+      "translate": [
+        -0.15,
+        -0.15,
+        0.7
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            0.45,
+            0.6,
+            0.85
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0.3,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0.3,
+            0
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (outside): sky panel above",
+      "translate": [
+        -2.5,
+        4.0,
+        -2.5
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            2.145,
+            2.34,
+            2.73
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            5,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            0,
+            5
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (outside): front-right key, warm",
+      "translate": [
+        3.2,
+        -0.6,
+        0.4
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            2.574,
+            2.288,
+            1.859
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0,
+            2.6,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            -1.4,
+            0,
+            2.2
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (outside): front-left fill, cool",
+      "translate": [
+        -3.2,
+        -0.6,
+        0.8
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            1.144,
+            1.373,
+            1.773
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            0,
+            2.6,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            1.4,
+            0,
+            2.0
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (outside): back rim",
+      "translate": [
+        -2.0,
+        -0.6,
+        -3.4
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            1.287,
+            1.287,
+            1.573
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            4,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            2.6,
+            0
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "area (outside): low front, lights the front ivy",
+      "translate": [
+        -1.6,
+        -0.8,
+        3.6
+      ],
+      "lights": [
+        {
+          "type": "area",
+          "color": [
+            0.91,
+            0.91,
+            0.988
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "uvec": [
+            3.2,
+            0,
+            0
+          ],
+          "usteps": 3,
+          "vvec": [
+            0,
+            1.4,
+            0
+          ],
+          "vsteps": 3
+        }
+      ]
+    },
+    {
+      "name": "cool fill (directional, keeps the shadowed sides off pure black)",
+      "lights": [
+        {
+          "type": "directional",
+          "color": [
+            0.12,
+            0.14,
+            0.2
+          ],
+          "direction": [
+            -0.6,
+            -0.8,
+            -0.3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "spot: above the sponge, down the top tunnel onto the mandelbulb",
+      "translate": [
+        0.0,
+        3.4,
+        0.0
+      ],
+      "lights": [
+        {
+          "type": "spot",
+          "color": [
+            6.3,
+            5.6,
+            4.5
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            -1,
+            0
+          ],
+          "angle": 7.0,
+          "penumbra": 3.0
+        }
+      ]
+    },
+    {
+      "name": "spot: below the sponge, up the bottom tunnel onto the mandelbulb",
+      "translate": [
+        0.0,
+        -3.4,
+        0.0
+      ],
+      "lights": [
+        {
+          "type": "spot",
+          "color": [
+            7.0,
+            3.8,
+            1.6
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            1,
+            0
+          ],
+          "angle": 7.0,
+          "penumbra": 3.0
+        }
+      ]
+    },
+    {
+      "name": "spot: behind the sponge, through the back tunnel onto the mandelbulb",
+      "translate": [
+        0.0,
+        0.0,
+        -3.6
+      ],
+      "lights": [
+        {
+          "type": "spot",
+          "color": [
+            5.5,
+            2.2,
+            6.5
+          ],
+          "attenuationCoeff": [
+            1,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ],
+          "angle": 7.0,
+          "penumbra": 3.0
+        }
+      ]
+    },
+    {
+      "name": "ivy-covered sponge with the mandelbulb inside: shares the Blender [-1, 1]^3 frame",
+      "groups": [
+        {
+          "name": "menger sponge (unit box, so x2 to match the ivy's proxy)",
+          "scale": [
+            2.0,
+            2.0,
+            2.0
+          ],
+          "primitives": [
+            {
+              "type": "mengersponge",
+              "ambient": [
+                0.17,
+                0.17,
+                0.18
+              ],
+              "diffuse": [
+                0.5,
+                0.5,
+                0.52
+              ],
+              "specular": [
+                0.3,
+                0.3,
+                0.32
+              ],
+              "shininess": 25
+            }
+          ]
+        },
+        {
+          "name": "mandelbulb in the sponge's hollow centre (radius ~0.23)",
+          "rotate": [
+            0,
+            1,
+            0,
+            25
+          ],
+          "scale": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "primitives": [
+            {
+              "type": "mandelbulb",
+              "ambient": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "diffuse": [
+                2.0,
+                2.0,
+                2.0
+              ],
+              "specular": [
+                0.3,
+                0.3,
+                0.3
+              ],
+              "shininess": 25
+            }
+          ]
+        },
+        {
+          "name": "ivy stems",
+          "primitives": [
+            {
+              "type": "mesh",
+              "meshFile": "../meshes/ivy_stems.obj",
+              "ambient": [
+                0.2,
+                0.15,
+                0.1
+              ],
+              "diffuse": [
+                0.33,
+                0.24,
+                0.15
+              ],
+              "specular": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "shininess": 10
+            }
+          ]
+        },
+        {
+          "name": "ivy leaves (alpha cutout from the texture)",
+          "primitives": [
+            {
+              "type": "mesh",
+              "meshFile": "../meshes/ivy_leaves.obj",
+              "ambient": [
+                0.14,
+                0.26,
+                0.11
+              ],
+              "diffuse": [
+                0.25,
+                0.55,
+                0.2
+              ],
+              "specular": [
+                0.25,
+                0.3,
+                0.25
+              ],
+              "shininess": 30,
+              "textureFile": "../meshes/ivy_leaf.png",
+              "blend": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fog inside the sponge: fills the tunnels, glows from the inner area lights",
+      "scale": [
+        2.0,
+        2.0,
+        2.0
+      ],
+      "volumes": [
+        {
+          "shape": "cube",
+          "sigmaA": 0.03,
+          "sigmaS": 1.8,
+          "g": 0.2,
+          "step": 0.03,
+          "lightStep": 0.08,
+          "density": {
+            "mode": "remap",
+            "frequency": 3.0,
+            "octaves": 4,
+            "lacunarity": 2.0,
+            "H": 0.5,
+            "falloffStart": 0.9
+          }
+        }
+      ]
+    },
+    {
+      "name": "fog around everything (camera included)",
+      "translate": [
+        0.0,
+        1.5,
+        0.0
+      ],
+      "scale": [
+        24.0,
+        7.0,
+        24.0
+      ],
+      "volumes": [
+        {
+          "shape": "cube",
+          "sigmaA": 0.02,
+          "sigmaS": 1.0,
+          "g": 0.3,
+          "step": 0.1,
+          "lightStep": 0.35,
+          "density": {
+            "mode": "remap",
+            "frequency": 1.6,
+            "octaves": 4,
+            "lacunarity": 2.0,
+            "H": 0.5,
+            "falloffStart": 0.85
+          }
+        }
+      ]
+    },
+    {
+      "name": "cloud (from fractals_fog.json), above the sponge",
+      "translate": [
+        0.0,
+        2.35,
+        -0.4
+      ],
+      "scale": [
+        5.0,
+        1.0,
+        2.6
+      ],
+      "volumes": [
+        {
+          "shape": "sphere",
+          "sigmaA": 0.15,
+          "sigmaS": 2.0,
+          "g": 0.6,
+          "step": 0.04,
+          "lightStep": 0.1,
+          "density": {
+            "mode": "fbm",
+            "frequency": 2.5,
+            "octaves": 5,
+            "lacunarity": 2.0,
+            "H": 0.4,
+            "falloffStart": 0.5
+          }
+        }
+      ]
+    }
+  ]
+}

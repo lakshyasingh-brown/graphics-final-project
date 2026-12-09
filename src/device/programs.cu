@@ -33,10 +33,49 @@ static __forceinline__ __device__ const GPUShape& hitShape()
 }
 
 // World-space unit normal at the hit point
+// The OBJ mesh that was hit, or nullptr for unit shapes
+static __forceinline__ __device__ const GPUMesh* hitMesh()
+{
+    const int m = hitShape().meshIndex;
+    return (m >= 0 && m < params.numObjMeshes) ? &params.objMeshes[m] : nullptr;
+}
+
+static __forceinline__ __device__ float2 operator*(float s, float2 a) { return make_float2(s * a.x, s * a.y); }
+static __forceinline__ __device__ float2 operator+(float2 a, float2 b) { return make_float2(a.x + b.x, a.y + b.y); }
+
+// Interpolate a per-corner attribute of the hit triangle with its barycentrics
+template <typename T>
+static __forceinline__ __device__ T interpolateCorners(const T* perCorner)
+{
+    const T* c = perCorner + optixGetPrimitiveIndex() * 3;
+    const float2 b = optixGetTriangleBarycentrics();
+    return (1.f - b.x - b.y) * c[0] + b.x * c[1] + b.y * c[2];
+}
+
+// Texture coordinates of an OBJ mesh hit (interpolated vt), or (0, 0) without uvs
+static __forceinline__ __device__ float2 hitMeshUV(const GPUMesh& mesh)
+{
+    return mesh.uvs ? interpolateCorners(mesh.uvs) : make_float2(0.f, 0.f);
+}
+
+// Texture lookup with the material's repeat. Image row 0 is the top but v = 0 is the bottom,
+// hence 1 - v (as in Project 2). The texture wraps, so uv * repeat > 1 tiles the image.
+static __forceinline__ __device__ float4 sampleTexture(const GPUMaterial& material, float2 uv)
+{
+    return tex2D<float4>(params.textures[material.textureIndex],
+                         uv.x * material.repeat.x,
+                         (1.f - uv.y) * material.repeat.y);
+}
+
 static __forceinline__ __device__ float3 hitWorldNormal()
 {
     float3 nObj;
-    if (optixIsTriangleHit())
+    if (const GPUMesh* mesh = hitMesh())
+    {
+        // OBJ mesh: the file's vertex normals (or flat ones), interpolated
+        nObj = interpolateCorners(mesh->normals);
+    }
+    else if (optixIsTriangleHit())
     {
         // Tessellated: interpolate the vertex normals of the hit triangle with its barycentrics
         const float* mesh = params.meshes[hitShape().type];
@@ -56,6 +95,26 @@ static __forceinline__ __device__ float3 hitWorldNormal()
     }
     // Object -> world with the instance's CTM: (M^-1)^T n
     return normalize(optixTransformNormalFromObjectToWorldSpace(nObj));
+}
+
+// Shadow ray for volume samples: does an opaque surface block the light?
+// Volumes aren't in the acceleration structure, so this only sees real geometry (fractals included).
+static __forceinline__ __device__ bool volumeOcclusion(float3 origin, float3 dir, float maxDist)
+{
+    if (!params.enableShadows || !params.volumeShadows)
+        return false;
+
+    unsigned int occluded = 0;   // set to 1 by __closesthit__shadow
+    optixTrace(params.traversable,
+               origin, dir,
+               rt::RAY_OFFSET, maxDist, 0.f,
+               OptixVisibilityMask(255),
+               OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
+               RAY_TYPE_SHADOW,
+               RAY_TYPE_COUNT,
+               RAY_TYPE_SHADOW,
+               occluded);
+    return occluded != 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -92,7 +151,7 @@ extern "C" __global__ void __raygen__renderFrame()
                    camera.position, rayDir,
                    0.f, 1e20f, 0.f,
                    OptixVisibilityMask(255),
-                   OPTIX_RAY_FLAG_DISABLE_ANYHIT,
+                   OPTIX_RAY_FLAG_NONE,   // any-hit only runs on alpha-cutout meshes (per-GAS flag)
                    RAY_TYPE_RADIANCE,           // SBT offset
                    RAY_TYPE_COUNT,              // SBT stride
                    RAY_TYPE_RADIANCE,           // miss index
@@ -104,7 +163,8 @@ extern "C" __global__ void __raygen__renderFrame()
             volume::Rng rng = volume::makeRng(i, params.frame.frameID, s);
             c = volume::applyVolumes(params.volumes, params.numVolumes,
                                      camera.position, rayDir, __uint_as_float(p3), c,
-                                     params.lights, params.numLights, rng);
+                                     params.lights, params.numLights, rng,
+                                     volumeOcclusion);
         }
         sum += c;
     }
@@ -137,7 +197,10 @@ extern "C" __global__ void __intersection__shape()
 
     shapemath::Closest c(optixGetRayTmin());
 
-    shapemath::intersectObject(hitShape().type, p, d, c);
+    sdf::MarchSettings ms;
+    ms.maxSteps = params.marchSteps;
+
+    shapemath::intersectObject(hitShape().type, p, d, c, ms);
 
     if (c.found() && c.t <= optixGetRayTmax())
     {
@@ -174,7 +237,7 @@ extern "C" __global__ void __closesthit__radiance()
                    maxDist,
                    0.f,
                    OptixVisibilityMask(255),
-                   OPTIX_RAY_FLAG_DISABLE_ANYHIT | OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
+                   OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
                    RAY_TYPE_SHADOW,           // SBT offset
                    RAY_TYPE_COUNT,            // SBT stride
                    RAY_TYPE_SHADOW,           // miss index
@@ -183,23 +246,37 @@ extern "C" __global__ void __closesthit__radiance()
         return occluded != 0;
     };
 
-    // Texture
-    const GPUMaterial& material = hitShape().material;
+    // Material (a copy, so the Mandelbulb can tint it below)
+    GPUMaterial material = hitShape().material;
+
+    // Mandelbulb: procedural colour from the orbit trap at the object-space hit point
+    // (Stephen's Mandelbulb::getColorAt; like his lightmodel it scales ambient and diffuse)
+    if (hitShape().type == SHAPE_MANDELBULB)
+    {
+        const float3 trapColor = sdf::mandelbulbColorAt(optixTransformPointFromWorldToObjectSpace(hitPoint));
+        material.cAmbient = material.cAmbient * trapColor;
+        material.cDiffuse = material.cDiffuse * trapColor;
+    }
 
     // Untextured: use the material's own diffuse, so phong()'s blend leaves the colour unchanged
     float3 textureColor = params.globalData.kd * material.cDiffuse;
     if (params.enableTextureMap && material.textureIndex >= 0 && material.textureIndex < params.numTextures)
     {
-        // uv comes from the OBJECT-space hit point (the unit shape), so it follows the CTM.
-        // optixGetObjectRay* is only legal in intersection/any-hit, so transform the world point instead
-        const float3 objectHit = optixTransformPointFromWorldToObjectSpace(hitPoint);
-        const float2 uv = shapemath::surfaceUV(hitShape().type, objectHit);
-
-        // Image row 0 is the top but v = 0 is the bottom, hence 1 - v (as in Project 2).
-        // The texture wraps, so uv * repeat > 1 tiles the image; filtering is hardware bilinear.
-        const float4 texel = tex2D<float4>(params.textures[material.textureIndex],
-                                           uv.x * material.repeat.x,
-                                           (1.f - uv.y) * material.repeat.y);
+        float2 uv;
+        if (const GPUMesh* mesh = hitMesh())
+        {
+            // OBJ mesh: the file's texture coordinates
+            uv = hitMeshUV(*mesh);
+        }
+        else
+        {
+            // uv comes from the OBJECT-space hit point (the unit shape), so it follows the CTM.
+            // optixGetObjectRay* is only legal in intersection/any-hit, so transform the world point instead
+            const float3 objectHit = optixTransformPointFromWorldToObjectSpace(hitPoint);
+            uv = shapemath::surfaceUV(hitShape().type, objectHit);
+        }
+        // Filtering is hardware bilinear
+        const float4 texel = sampleTexture(material, uv);
         textureColor = make_float3(texel.x, texel.y, texel.z);
     }
 
@@ -231,7 +308,7 @@ extern "C" __global__ void __closesthit__radiance()
                    hitPoint, reflect(optixGetWorldRayDirection(), normal),
                    rt::RAY_OFFSET, 1e20f, 0.f,
                    OptixVisibilityMask(255),
-                   OPTIX_RAY_FLAG_DISABLE_ANYHIT,
+                   OPTIX_RAY_FLAG_NONE,   // any-hit only runs on alpha-cutout meshes (per-GAS flag)
                    RAY_TYPE_RADIANCE,           // SBT offset
                    RAY_TYPE_COUNT,              // SBT stride
                    RAY_TYPE_RADIANCE,           // miss index
@@ -246,6 +323,21 @@ extern "C" __global__ void __closesthit__radiance()
 
     optixSetPayload_3(__float_as_uint(optixGetRayTmax()));
     setPayloadColor(color);
+}
+
+// OBJ meshes with a texture: treat texels with alpha < 0.5 as holes (leaf cutouts).
+// Runs for camera, reflection and shadow rays, so leaves also cast leaf-shaped shadows.
+// Independent of Feature/texture: the cutout is part of the shape.
+extern "C" __global__ void __anyhit__alpha()
+{
+    const GPUMesh* mesh = hitMesh();
+    const GPUMaterial& material = hitShape().material;
+    if (!mesh || !mesh->alphaCutout || !mesh->uvs ||
+        material.textureIndex < 0 || material.textureIndex >= params.numTextures)
+        return;
+
+    if (sampleTexture(material, hitMeshUV(*mesh)).w < 0.5f)
+        optixIgnoreIntersection();
 }
 
 extern "C" __global__ void __closesthit__shadow()

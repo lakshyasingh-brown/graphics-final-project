@@ -31,6 +31,7 @@ endif()
 add_library(optix_programs OBJECT
     src/device/programs.cu
     src/device/shapes.cuh
+    src/device/sdf.cuh
     src/device/lighting.cuh
     src/device/camera.cuh
     src/device/sampling.cuh
@@ -62,6 +63,7 @@ add_executable(GPU_RayTracer
     src/scene/scenefilereader.h src/scene/scenefilereader.cpp
     src/scene/sceneparser.h src/scene/sceneparser.cpp
     src/scene/sceneconvert.h src/scene/sceneconvert.cpp
+    src/scene/objloader.h src/scene/objloader.cpp
 
     # Tessellation of the unit primitives (from Project 5)
     src/tessellation/shape.h src/tessellation/shape.cpp
@@ -72,6 +74,7 @@ add_executable(GPU_RayTracer
 
     # Device helpers
     src/device/shapes.cuh
+    src/device/sdf.cuh
     src/device/lighting.cuh
     src/device/camera.cuh
     src/device/sampling.cuh

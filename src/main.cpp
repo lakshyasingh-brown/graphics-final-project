@@ -54,6 +54,21 @@ int main(int argc, char *argv[])
     QString iScenePath = settings.value("IO/scene").toString();    // input scene (.json)
     QString oImagePath = settings.value("IO/output").toString();   // output image (.png)
 
+    // The .ini paths are relative to the repo root, but IDEs (Qt Creator) run the exe from the
+    // build folder. If the scene isn't found from here, walk up from the .ini's folder to the
+    // first folder it resolves from and work from there, so the output, camera path and any
+    // texture paths in the scene resolve the same way.
+    if (QDir::isRelativePath(iScenePath) && !QFileInfo::exists(iScenePath)) {
+        QDir dir = QFileInfo(positionalArgs[0]).absoluteDir();
+        do {
+            if (QFileInfo::exists(dir.filePath(iScenePath))) {
+                QDir::setCurrent(dir.absolutePath());
+                std::cout << "Resolving .ini paths from " << dir.absolutePath().toStdString() << std::endl;
+                break;
+            }
+        } while (dir.cdUp());
+    }
+
     // ---- 3. Parse the scene file ----
     // SceneParser (from Project 2) reads the JSON scene graph and flattens it:
     // every primitive gets its CTM and every light its world-space position/direction
@@ -96,6 +111,8 @@ int main(int argc, char *argv[])
         renderer.features.enableTextureMap  = settings.value("Feature/texture").toBool();
         renderer.features.maxRecursiveDepth = settings.value("Settings/maximum-recursive-depth", 4).toInt();
         renderer.features.onlyRenderNormals = settings.value("Settings/only-render-normals").toBool();
+        renderer.features.marchSteps        = settings.value("Settings/march-steps", 256).toInt();
+        renderer.features.volumeShadows     = settings.value("Feature/volume-shadows", true).toBool();
 
         // Area lights (soft shadows): still images default to Sam's full grid every frame;
         // live mode defaults to 1 random cell per frame and lets accumulation smooth it out
@@ -133,6 +150,30 @@ int main(int argc, char *argv[])
 
         // Steps: frame buffers, launch, sync, download
         renderer.resize(make_int2(width, height));
+
+        // Video: IO/video = folder. Renders IO/camerapath at Settings/video-fps into numbered PNGs
+        const QString videoDir = settings.value("IO/video").toString();
+        if (!videoDir.isEmpty()) {
+            CameraPath path;
+            if (!path.load(settings.value("IO/camerapath").toString().toStdString())) return 1;
+            QDir().mkpath(videoDir);
+            const int fps = settings.value("Settings/video-fps", 30).toInt();
+            QImage frame(width, height, QImage::Format_RGBX8888);
+            for (int f = 0; f <= path.duration() * fps; ++f) {
+                const CameraKeyframe k = path.evaluate(f / float(fps));
+                CameraView view;
+                view.from = make_float3(k.from.x, k.from.y, k.from.z);
+                view.at   = make_float3(k.at.x, k.at.y, k.at.z);
+                view.up   = make_float3(k.up.x, k.up.y, k.up.z);
+                renderer.setCamera(view, f > 0);
+                renderer.render();
+                renderer.downloadPixels(reinterpret_cast<uint32_t*>(frame.bits()));
+                frame.save(QString("%1/frame_%2.png").arg(videoDir).arg(f, 4, 10, QChar('0')));
+                std::cout << "\rframe " << f << std::flush;
+            }
+            std::cout << std::endl;
+            return 0;
+        }
 
         // render() waits for the GPU (CUDA_SYNC_CHECK), so each checkpoint is a full frame.
         // The second frame skips the one-time cost of the first launch.

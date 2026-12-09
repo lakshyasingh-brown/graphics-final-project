@@ -7,12 +7,14 @@
 #include <cuda_runtime.h>
 #include <optix.h>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "optix/CUDABuffer.h"
 #include "shared/LaunchParams.h"
 #include "scene/sceneparser.h"
+#include "scene/objloader.h"
 
 // Host-side camera description (converted to a GPUCamera for the device)
 struct CameraView
@@ -81,6 +83,8 @@ public:
         int  maxRecursiveDepth  = 4;
         bool onlyRenderNormals  = false;
         int  areaLightSamples   = 0;      // 0 = Sam's full grid every frame, N = N random cells per frame
+        int  marchSteps         = 256;    // sphere-tracing step cap for the SDF fractals
+        bool volumeShadows      = true;   // opaque objects shadow the fog/clouds (light shafts)
     } features;
 
 protected:
@@ -175,6 +179,17 @@ protected:
     CUDABuffer gasBuffers[SHAPE_TYPE_COUNT];    // bottom level: one GAS per shape type
     CUDABuffer meshBuffers[SHAPE_TYPE_COUNT];   // tessellated vertices per shape type (triangle mode) -> LaunchParams::meshes
     CUDABuffer asBuffer;                        // top level: the IAS
+
+    // OBJ meshes (scene primitives of type "mesh"): each distinct file is loaded once in
+    // uploadScene() and gets its own GAS in buildAccel(); shapes using it share that GAS.
+    std::vector<ObjMesh>                     hostObjMeshes;    // freed once the GASes are built
+    std::vector<std::unique_ptr<CUDABuffer>> objMeshGAS;       // one GAS per mesh
+    std::vector<std::unique_ptr<CUDABuffer>> objMeshNormals;   // float3 per corner -> GPUMesh::normals
+    std::vector<std::unique_ptr<CUDABuffer>> objMeshUVs;       // float2 per corner -> GPUMesh::uvs
+    CUDABuffer                               objMeshesBuffer;  // GPUMesh array -> LaunchParams::objMeshes
+
+    // One GAS per OBJ mesh; fills LaunchParams::objMeshes. handles[i] is mesh i's GAS
+    void buildObjMeshGASes(std::vector<OptixTraversableHandle>& handles);
 
     // One pixel array + texture object per texture
     std::vector<cudaArray_t>         textureArrays;

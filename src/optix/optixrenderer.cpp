@@ -28,6 +28,7 @@ namespace
     const char* MISS_NAMES[RAY_TYPE_COUNT]        = {"__miss__radiance", "__miss__shadow"};
     const char* CLOSESTHIT_NAMES[RAY_TYPE_COUNT]  = {"__closesthit__radiance", "__closesthit__shadow"};
     const char* INTERSECTION_NAME                 = "__intersection__shape";
+    const char* ANYHIT_ALPHA_NAME                 = "__anyhit__alpha";   // OBJ meshes: texture alpha cutout
 
     // An SBT record: OptiX's opaque header followed by our own per-record data
     template <typename T>
@@ -191,6 +192,8 @@ void OptixRenderer::render()
     launchParams.maxRecursiveDepth  = features.maxRecursiveDepth;
     launchParams.onlyRenderNormals  = features.onlyRenderNormals;
     launchParams.areaLightSamples   = features.areaLightSamples;
+    launchParams.marchSteps         = features.marchSteps > 0 ? features.marchSteps : 256;
+    launchParams.volumeShadows      = features.volumeShadows ? 1 : 0;
 
     launchParamsBuffer.upload(&launchParams, 1);
 
@@ -351,7 +354,14 @@ void OptixRenderer::createHitgroupPrograms()
                 desc.hitgroup.moduleIS            = module;
                 desc.hitgroup.entryFunctionNameIS = INTERSECTION_NAME;
             }
-            // No any-hit program (moduleAH / entryFunctionNameAH left null)
+            // OBJ meshes: any-hit discards transparent texels (leaf cutouts) for both ray types,
+            // so leaves look and shadow like leaves. Only runs on GASes built without
+            // OPTIX_GEOMETRY_FLAG_DISABLE_ANYHIT. The other kinds have no any-hit program.
+            if (kind == GEOMETRY_MESH)
+            {
+                desc.hitgroup.moduleAH            = module;
+                desc.hitgroup.entryFunctionNameAH = ANYHIT_ALPHA_NAME;
+            }
 
             char log[2048];
             size_t logSize = sizeof(log);
@@ -407,12 +417,41 @@ void OptixRenderer::uploadScene(const RenderData& scene)
     std::vector<GPUShape>& shapes = hostShapes;
     shapes.clear();
     shapeTextureFiles.clear();
+    hostObjMeshes.clear();
+
+    // OBJ file -> index into hostObjMeshes, so a mesh used by several shapes is loaded once
+    std::map<std::string, int> meshIndexOfFile;
 
     for (const RenderShapeData& s : scene.shapes)
     {
         GPUShape g = {};
-        if (!sceneconvert::toShapeType(s.primitive.type, g.type))
-            continue;   // meshes aren't supported
+        g.meshIndex = -1;
+        if (s.primitive.type == PrimitiveType::PRIMITIVE_MESH)
+        {
+            const std::string& file = s.primitive.meshfile;
+            auto found = meshIndexOfFile.find(file);
+            if (found == meshIndexOfFile.end())
+            {
+                ObjMesh mesh;
+                std::string error;
+                if (!loadObj(file, mesh, error))
+                {
+                    std::cerr << "Warning: could not load mesh (" << error << "), shape skipped" << std::endl;
+                    meshIndexOfFile[file] = -1;
+                    continue;
+                }
+                std::cout << "Loaded mesh \"" << file << "\": " << mesh.numTriangles << " triangles"
+                          << (mesh.uvs.empty() ? "" : ", with uvs") << std::endl;
+                found = meshIndexOfFile.emplace(file, static_cast<int>(hostObjMeshes.size())).first;
+                hostObjMeshes.push_back(std::move(mesh));
+            }
+            if (found->second < 0)
+                continue;   // failed to load earlier
+            g.type      = SHAPE_MESH;
+            g.meshIndex = found->second;
+        }
+        else if (!sceneconvert::toShapeType(s.primitive.type, g.type))
+            continue;
         g.objectToWorld = sceneconvert::toMat3x4(s.ctm);
         g.material      = sceneconvert::toMaterial(s.primitive.material);
         shapes.push_back(g);
@@ -457,9 +496,12 @@ OptixTraversableHandle OptixRenderer::buildAccel()
     if (hostShapes.empty())
         return 0;   // a null handle: every ray misses
 
-    // Bottom level: one GAS per unit shape type
+    // Bottom level: one GAS per unit shape type, plus one per OBJ mesh
     OptixTraversableHandle shapeGAS[SHAPE_TYPE_COUNT] = {};
     buildShapeGASes(shapeGAS);
+
+    std::vector<OptixTraversableHandle> meshGAS;
+    buildObjMeshGASes(meshGAS);
 
     // Top level: one instance per scene shape, pointing at its type's GAS
     const int kind = geometry.tessellate ? GEOMETRY_TRIANGLES : GEOMETRY_ANALYTIC;
@@ -473,14 +515,22 @@ OptixTraversableHandle OptixRenderer::buildAccel()
         std::memcpy(inst.transform, &hostShapes[i].objectToWorld, sizeof(inst.transform));
         inst.instanceId        = static_cast<unsigned int>(i);          // optixGetInstanceId() -> params.shapes[i]
 
-        if (hostShapes[i].type == SHAPE_MANDELBULB || hostShapes[i].type == SHAPE_MENGERSPONGE)
-            inst.sbtOffset = GEOMETRY_ANALYTIC * RAY_TYPE_COUNT;
+        if (hostShapes[i].type == SHAPE_MESH)
+        {
+            inst.sbtOffset         = GEOMETRY_MESH * RAY_TYPE_COUNT;
+            inst.traversableHandle = meshGAS[hostShapes[i].meshIndex];
+        }
         else
-            inst.sbtOffset = kind * RAY_TYPE_COUNT;                 // this kind's hitgroup records
+        {
+            if (hostShapes[i].type == SHAPE_MANDELBULB || hostShapes[i].type == SHAPE_MENGERSPONGE)
+                inst.sbtOffset = GEOMETRY_ANALYTIC * RAY_TYPE_COUNT;   // SDFs are never tessellated
+            else
+                inst.sbtOffset = kind * RAY_TYPE_COUNT;                 // this kind's hitgroup records
+            inst.traversableHandle = shapeGAS[hostShapes[i].type];
+        }
 
         inst.visibilityMask    = 255;
         inst.flags             = OPTIX_INSTANCE_FLAG_NONE;
-        inst.traversableHandle = shapeGAS[hostShapes[i].type];
     }
 
     CUDABuffer instanceBuffer;   // only needed during the build
@@ -541,6 +591,77 @@ void OptixRenderer::buildShapeGASes(OptixTraversableHandle handles[SHAPE_TYPE_CO
             launchParams.meshes[type] = meshBuffers[type].as<float>();
         }
     }
+}
+
+void OptixRenderer::buildObjMeshGASes(std::vector<OptixTraversableHandle>& handles)
+{
+    handles.assign(hostObjMeshes.size(), 0);
+    objMeshGAS.clear();
+    objMeshNormals.clear();
+    objMeshUVs.clear();
+
+    // A mesh needs the alpha test when it has uvs and some shape using it has a texture
+    std::vector<bool> textured(hostObjMeshes.size(), false);
+    for (size_t s = 0; s < hostShapes.size(); ++s)
+        if (hostShapes[s].type == SHAPE_MESH && !shapeTextureFiles[s].empty())
+            textured[hostShapes[s].meshIndex] = true;
+
+    std::vector<GPUMesh> gpuMeshes;
+    for (size_t i = 0; i < hostObjMeshes.size(); ++i)
+    {
+        const ObjMesh& mesh = hostObjMeshes[i];
+        const bool cutout = textured[i] && !mesh.uvs.empty();
+
+        // Positions are only needed for the build (the GAS keeps its own copy)
+        CUDABuffer positions;
+        positions.allocAndUpload(mesh.positions);
+        CUdeviceptr vertexPtr = positions.devicePtr();
+
+        // Without the alpha test, skip any-hit entirely (as for the other shapes)
+        const uint32_t geometryFlags[1] = {static_cast<uint32_t>(cutout ? OPTIX_GEOMETRY_FLAG_NONE : OPTIX_GEOMETRY_FLAG_DISABLE_ANYHIT)};
+
+        OptixBuildInput input = {};
+        input.type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
+        input.triangleArray.vertexFormat        = OPTIX_VERTEX_FORMAT_FLOAT3;
+        input.triangleArray.vertexStrideInBytes = 3 * sizeof(float);
+        input.triangleArray.numVertices         = static_cast<unsigned int>(mesh.positions.size() / 3);
+        input.triangleArray.vertexBuffers       = &vertexPtr;
+        input.triangleArray.flags               = geometryFlags;
+        input.triangleArray.numSbtRecords       = 1;
+
+        objMeshGAS.push_back(std::make_unique<CUDABuffer>());
+        handles[i] = buildAS(input, *objMeshGAS.back());   // waits, so `positions` can go
+
+        // Kept for the hit programs
+        objMeshNormals.push_back(std::make_unique<CUDABuffer>());
+        objMeshNormals.back()->allocAndUpload(mesh.normals);
+        objMeshUVs.push_back(std::make_unique<CUDABuffer>());
+        if (!mesh.uvs.empty())
+            objMeshUVs.back()->allocAndUpload(mesh.uvs);
+
+        GPUMesh g = {};
+        g.normals      = objMeshNormals.back()->as<float3>();
+        g.uvs          = mesh.uvs.empty() ? nullptr : objMeshUVs.back()->as<float2>();
+        g.numTriangles = static_cast<int>(mesh.numTriangles);
+        g.alphaCutout  = cutout ? 1 : 0;
+        gpuMeshes.push_back(g);
+    }
+
+    if (gpuMeshes.empty())
+    {
+        launchParams.objMeshes    = nullptr;
+        launchParams.numObjMeshes = 0;
+    }
+    else
+    {
+        objMeshesBuffer.allocAndUpload(gpuMeshes);
+        launchParams.objMeshes    = objMeshesBuffer.as<GPUMesh>();
+        launchParams.numObjMeshes = static_cast<int>(gpuMeshes.size());
+    }
+
+    // The GASes and the buffers above hold everything now
+    hostObjMeshes.clear();
+    hostObjMeshes.shrink_to_fit();
 }
 
 OptixTraversableHandle OptixRenderer::buildAS(const OptixBuildInput& input, CUDABuffer& output)
@@ -670,7 +791,7 @@ void OptixRenderer::buildSBT()
     sbt.missRecordCount         = static_cast<unsigned int>(missRecords.size());
 
     // Hitgroup: one record per (GeometryKind, ray type), in hitgroupPGs order:
-    //   [analytic-radiance, analytic-shadow, triangles-radiance, triangles-shadow]
+    //   [analytic-radiance, analytic-shadow, triangles-radiance, triangles-shadow, mesh-radiance, mesh-shadow]
     // optixTrace picks: instance sbtOffset (kind * RAY_TYPE_COUNT) + ray type (optixTrace's sbtOffset).
     // Each GAS has a single SBT record, so the sbtStride term is always * 0.
     std::vector<HitgroupRecord> hitgroupRecords;

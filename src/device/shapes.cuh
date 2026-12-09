@@ -4,6 +4,7 @@
 
 #include "shared/math.cuh"
 #include "shared/scenetypes.h"
+#include "sdf.cuh"
 
 namespace shapemath
 {
@@ -149,18 +150,29 @@ namespace shapemath
         }
     }
 
-    RT_HD void mandelbulb(float3 p, float3 d, Closest& c)
+    // SDF-only shapes: sphere-trace the distance field (sdf.cuh)
+    RT_HD void sdfShape(int type, float3 p, float3 d, Closest& c, const sdf::MarchSettings& ms)
     {
-
+        float  t;
+        float3 n;
+        if (sdf::march(type, p, d, c.tmin, c.t, ms, t, n))
+            c.consider(t, n);
     }
 
-    RT_HD void mengersponge(float3 p, float3 d, Closest& c)
+    RT_HD void mandelbulb(float3 p, float3 d, Closest& c, const sdf::MarchSettings& ms)
     {
+        sdfShape(SHAPE_MANDELBULB, p, d, c, ms);
+    }
 
+    RT_HD void mengersponge(float3 p, float3 d, Closest& c, const sdf::MarchSettings& ms)
+    {
+        sdfShape(SHAPE_MENGERSPONGE, p, d, c, ms);
     }
 
     // Dispatch on ShapeType. p, d: the object-space ray.
-    RT_HD void intersectObject(int type, float3 p, float3 d, Closest& c)
+    // ms only matters for the SDF shapes; the default is used until Settings/march-steps is plumbed through.
+    RT_HD void intersectObject(int type, float3 p, float3 d, Closest& c,
+                               const sdf::MarchSettings& ms = sdf::MarchSettings())
     {
         switch (type)
         {
@@ -169,8 +181,8 @@ namespace shapemath
         case SHAPE_CYLINDER: cylinder(p, d, c);         break;
         case SHAPE_CONE:     cone(p, d, c);             break;
 
-        case SHAPE_MANDELBULB: mandelbulb(p, d, c);     break;
-        case SHAPE_MENGERSPONGE: mengersponge(p, d,c ); break;
+        case SHAPE_MANDELBULB:   mandelbulb(p, d, c, ms);   break;
+        case SHAPE_MENGERSPONGE: mengersponge(p, d, c, ms); break;
 
         default: break;
         }

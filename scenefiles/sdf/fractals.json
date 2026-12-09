@@ -1,0 +1,14 @@
+{
+  "name": "root",
+  "globalData": { "ambientCoeff": 0.4, "diffuseCoeff": 0.8, "specularCoeff": 0.3, "transparentCoeff": 0 },
+  "cameraData": { "position": [0, 1.2, 4.0], "up": [0, 1, 0], "focus": [0, 0, 0], "heightAngle": 40.0 },
+  "groups": [
+    { "lights": [ { "type": "directional", "color": [1, 1, 1], "direction": [-0.5, -1, -0.6] } ] },
+    { "translate": [-1.1, 0, 0], "scale": [1.8, 1.8, 1.8],
+      "primitives": [ { "type": "mandelbulb", "ambient": [0.5,0.5,0.5], "diffuse": [0.9,0.7,0.5], "specular": [0.3,0.3,0.3], "shininess": 20 } ] },
+    { "translate": [1.1, 0, 0], "rotate": [0, 1, 0, 30], "scale": [1.6, 1.6, 1.6],
+      "primitives": [ { "type": "mengersponge", "ambient": [0.2,0.2,0.25], "diffuse": [0.4,0.6,0.9], "specular": [0.3,0.3,0.3], "shininess": 20 } ] },
+    { "translate": [0, -1.0, 0], "scale": [6, 0.1, 6],
+      "primitives": [ { "type": "cube", "ambient": [0.1,0.1,0.1], "diffuse": [0.6,0.6,0.6] } ] }
+  ]
+}

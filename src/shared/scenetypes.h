@@ -17,6 +17,21 @@ enum ShapeType : int
     SHAPE_TYPE_COUNT
 };
 
+// Triangle mesh loaded from an OBJ file. Not a unit shape: it has its own GAS and its data
+// lives in LaunchParams::objMeshes[GPUShape::meshIndex]. Kept out of SHAPE_TYPE_COUNT so the
+// per-unit-shape arrays and loops don't include it.
+constexpr int SHAPE_MESH = SHAPE_TYPE_COUNT;
+
+// Per-mesh data the hit programs need (the vertex positions only live in the GAS).
+// Unindexed: 3 corners per triangle, corner k of triangle i at [3 * i + k].
+struct GPUMesh
+{
+    const float3* normals;      // per corner, object space (flat face normals if the OBJ had none)
+    const float2* uvs;          // per corner, or nullptr if the OBJ has no texture coordinates
+    int           numTriangles;
+    int           alphaCutout;  // 1 = discard hits where the texture's alpha < 0.5 (__anyhit__alpha)
+};
+
 // LightType in scene/scenedata.h
 enum LightKind : int
 {

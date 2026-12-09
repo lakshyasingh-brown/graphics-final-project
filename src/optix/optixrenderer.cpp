@@ -193,7 +193,6 @@ void OptixRenderer::render()
     launchParams.onlyRenderNormals  = features.onlyRenderNormals;
     launchParams.areaLightSamples   = features.areaLightSamples;
     launchParams.marchSteps         = features.marchSteps > 0 ? features.marchSteps : 256;
-    launchParams.volumeShadows      = features.volumeShadows ? 1 : 0;
 
     launchParamsBuffer.upload(&launchParams, 1);
 

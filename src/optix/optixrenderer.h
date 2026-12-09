@@ -84,7 +84,6 @@ public:
         bool onlyRenderNormals  = false;
         int  areaLightSamples   = 0;      // 0 = Sam's full grid every frame, N = N random cells per frame
         int  marchSteps         = 256;    // sphere-tracing step cap for the SDF fractals
-        bool volumeShadows      = true;   // opaque objects shadow the fog/clouds (light shafts)
     } features;
 
 protected:

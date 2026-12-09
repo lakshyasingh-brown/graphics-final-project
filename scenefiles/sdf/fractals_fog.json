@@ -4,7 +4,7 @@
   "cameraData": { "position": [0.0, 1.4, 6.2], "up": [0, 1, 0], "focus": [0.0, 0.3, 0.0], "heightAngle": 42.0 },
   "groups": [
     {
-      "name": "key light (behind and above the fractals, for light shafts through the fog)",
+      "name": "key light (behind and above the fractals)",
       "translate": [0.3, 3.2, -3.2],
       "lights": [ { "type": "point", "color": [2.4, 2.0, 1.6], "attenuationCoeff": [1, 0, 0] } ]
     },

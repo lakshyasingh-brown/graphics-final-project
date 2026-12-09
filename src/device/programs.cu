@@ -97,26 +97,6 @@ static __forceinline__ __device__ float3 hitWorldNormal()
     return normalize(optixTransformNormalFromObjectToWorldSpace(nObj));
 }
 
-// Shadow ray for volume samples: does an opaque surface block the light?
-// Volumes aren't in the acceleration structure, so this only sees real geometry (fractals included).
-static __forceinline__ __device__ bool volumeOcclusion(float3 origin, float3 dir, float maxDist)
-{
-    if (!params.enableShadows || !params.volumeShadows)
-        return false;
-
-    unsigned int occluded = 0;   // set to 1 by __closesthit__shadow
-    optixTrace(params.traversable,
-               origin, dir,
-               rt::RAY_OFFSET, maxDist, 0.f,
-               OptixVisibilityMask(255),
-               OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT,
-               RAY_TYPE_SHADOW,
-               RAY_TYPE_COUNT,
-               RAY_TYPE_SHADOW,
-               occluded);
-    return occluded != 0;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Raygen
 // ---------------------------------------------------------------------------------------------
@@ -163,8 +143,7 @@ extern "C" __global__ void __raygen__renderFrame()
             volume::Rng rng = volume::makeRng(i, params.frame.frameID, s);
             c = volume::applyVolumes(params.volumes, params.numVolumes,
                                      camera.position, rayDir, __uint_as_float(p3), c,
-                                     params.lights, params.numLights, rng,
-                                     volumeOcclusion);
+                                     params.lights, params.numLights, rng);
         }
         sum += c;
     }

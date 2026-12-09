@@ -118,5 +118,4 @@ struct LaunchParams
     int onlyRenderNormals;    // Settings/only-render-normals
     int areaLightSamples;     // Settings/area-light-samples: 0 = full usteps x vsteps grid, N = N random cells per frame
     int marchSteps;           // Settings/march-steps: sphere-tracing step cap for the SDF fractals
-    int volumeShadows;        // Feature/volume-shadows: opaque objects block light inside volumes (needs Feature/shadows)
 };

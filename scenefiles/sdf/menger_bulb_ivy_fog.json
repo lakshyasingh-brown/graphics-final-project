@@ -572,9 +572,9 @@
                 1.0
               ],
               "diffuse": [
-                2.0,
-                2.0,
-                2.0
+                1.2,
+                1.2,
+                1.2
               ],
               "specular": [
                 0.3,
@@ -640,11 +640,11 @@
       ]
     },
     {
-      "name": "fog inside the sponge: fills the tunnels, glows from the inner area lights",
+      "name": "fog inside the sponge: fills the tunnels, glows from the inner area lights (x2.009009, not 2: keeps every 60 fps frame at least 1 mm off its faces; re-check after path changes)",
       "scale": [
-        2.0,
-        2.0,
-        2.0
+        2.009009,
+        2.009009,
+        2.009009
       ],
       "volumes": [
         {
@@ -697,11 +697,11 @@
       ]
     },
     {
-      "name": "cloud (from fractals_fog.json), above the sponge",
+      "name": "cloud (from fractals_fog.json), up and to the side, clear of the camera path (the camera must never enter it)",
       "translate": [
-        0.0,
-        2.35,
-        -0.4
+        2.6,
+        2.4,
+        2.2
       ],
       "scale": [
         5.0,
